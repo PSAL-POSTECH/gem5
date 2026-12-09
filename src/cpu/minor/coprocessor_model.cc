@@ -33,31 +33,31 @@ statName(const char *name)
 
 } // anonymous namespace
 
-CoprocessorStats::CounterGroup::CounterGroup(statistics::Group *vcix,
+CoprocessorStats::CounterGroup::CounterGroup(statistics::Group *cp,
     const std::string &name) :
-    statistics::Group(vcix, name.c_str())
+    statistics::Group(cp, name.c_str())
 {
 }
 
 /** One group per entry group, in the order the list first names them; names
  *  are matched as statName prints them, two that meet there are fatal */
 CoprocessorStats::CoprocessorStats(statistics::Group *parent,
-    const vcix_model *model, void *self) :
-    statistics::Group(parent, "vcix"),
-    model(model),
+    const cp_descriptor *descriptor, void *self) :
+    statistics::Group(parent, "cp"),
+    descriptor(descriptor),
     self(self)
 {
-    const size_t n = model->num_stats(self);
-    std::vector<const vcix_stat *> entries(n);
+    const size_t n = descriptor->num_stats(self);
+    std::vector<const cp_stat *> entries(n);
     std::vector<std::vector<size_t>> members;
     scalarOf.assign(n, nullptr);
     base.assign(n, 0);
 
     for (size_t i = 0; i < n; i++) {
-        const vcix_stat *e = model->stat(self, i);
+        const cp_stat *e = descriptor->stat(self, i);
         fatal_if(!e || !e->group || !e->name,
             "%s: statistic %d of %d is NULL or leaves a name NULL",
-            model->name, i, n);
+            descriptor->name, i, n);
         entries[i] = e;
 
         size_t g = 0;
@@ -72,10 +72,11 @@ CoprocessorStats::CoprocessorStats(statistics::Group *parent,
         for (size_t j : members[g]) {
             fatal_if(strcmp(entries[j]->group, e->group),
                 "%s: groups %s and %s are both %s as statistics",
-                model->name, entries[j]->group, e->group, statName(e->group));
+                descriptor->name, entries[j]->group, e->group,
+                statName(e->group));
             fatal_if(statName(entries[j]->name) == statName(e->name),
                 "%s: counters %s.%s and %s.%s are both %s.%s as statistics",
-                model->name, e->group, entries[j]->name, e->group, e->name,
+                descriptor->name, e->group, entries[j]->name, e->group, e->name,
                 statName(e->group), statName(e->name));
         }
         members[g].push_back(i);
@@ -95,7 +96,7 @@ std::vector<uint64_t>
 CoprocessorStats::read() const
 {
     std::vector<uint64_t> values(scalarOf.size());
-    model->read_stats(self, values.data());
+    descriptor->read_stats(self, values.data());
     return values;
 }
 
@@ -115,10 +116,10 @@ CoprocessorStats::preDumpStats()
         *scalarOf[i] = double(values[i]) - double(base[i]);
 }
 
-const vcix_model *
+const cp_descriptor *
 CoprocessorModel::load(const std::string &path)
 {
-    static std::map<std::string, const vcix_model *> loaded;
+    static std::map<std::string, const cp_descriptor *> loaded;
 
     auto found = loaded.find(path);
     if (found != loaded.end())
@@ -129,29 +130,30 @@ CoprocessorModel::load(const std::string &path)
     void *lib = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
     fatal_if(!lib, "Cannot load Coprocessor model: %s", dlerror());
 
-    auto entry = reinterpret_cast<const vcix_model *(*)()>(
-        dlsym(lib, "coprocessor_model"));
-    fatal_if(!entry, "%s does not export coprocessor_model", path);
+    auto entry = reinterpret_cast<const cp_descriptor *(*)()>(
+        dlsym(lib, "cp_get_descriptor"));
+    fatal_if(!entry, "%s does not export cp_get_descriptor", path);
 
-    const vcix_model *model = entry();
-    fatal_if(!model, "%s: coprocessor_model() returned no table", path);
-    fatal_if(model->abi_version != COPROCESSOR_ABI_VERSION,
-        "%s has ABI %u, gem5 has %u", path, model->abi_version,
-        COPROCESSOR_ABI_VERSION);
-    fatal_if(!model->create || !model->destroy || !model->can_accept ||
-        !model->issue || !model->squash || !model->commit,
+    const cp_descriptor *descriptor = entry();
+    fatal_if(!descriptor, "%s: cp_get_descriptor() returned no descriptor", path);
+    fatal_if(descriptor->abi_version != CP_ABI_VERSION,
+        "%s has ABI %u, gem5 has %u", path, descriptor->abi_version,
+        CP_ABI_VERSION);
+    fatal_if(!descriptor->create || !descriptor->destroy ||
+        !descriptor->can_accept || !descriptor->issue ||
+        !descriptor->squash || !descriptor->commit,
         "%s: the table leaves create, destroy or a timing-face function"
         " NULL", path);
 
-    loaded.emplace(path, model);
-    return model;
+    loaded.emplace(path, descriptor);
+    return descriptor;
 }
 
 CoprocessorModel::CoprocessorModel(const std::string &path,
     const std::vector<std::string> &keys,
     const std::vector<std::string> &values,
     statistics::Group *parent) :
-    model(load(path))
+    descriptor(load(path))
 {
     fatal_if(keys.size() != values.size(),
         "coprocessorConfigKeys and coprocessorConfigValues differ in length");
@@ -160,7 +162,7 @@ CoprocessorModel::CoprocessorModel(const std::string &path,
     for (size_t i = 0; i < keys.size(); i++)
         settings[keys[i]] = values[i];
 
-    vcix_config config = {&settings,
+    cp_params params = {&settings,
         [](void *ctx, const char *key) -> const char * {
             auto &map =
                 *static_cast<std::map<std::string, std::string> *>(ctx);
@@ -169,22 +171,23 @@ CoprocessorModel::CoprocessorModel(const std::string &path,
         }};
     char error[256] = "";
 
-    self = model->create(&config, error, sizeof(error));
+    self = descriptor->create(&params, error, sizeof(error));
     if (!self)
-        fatal("%s: %s: %s", path, model->name, error);
+        fatal("%s: %s: %s", path, descriptor->name, error);
 
-    if (!model->num_stats)
+    if (!descriptor->num_stats)
         return;
-    fatal_if(!model->stat || !model->read_stats,
+    fatal_if(!descriptor->stat || !descriptor->read_stats,
         "%s: the table has num_stats but leaves stat or read_stats NULL",
         path);
-    if (model->num_stats(self) > 0)
-        stats = std::make_unique<CoprocessorStats>(parent, model, self);
+    if (descriptor->num_stats(self) > 0)
+        stats = std::make_unique<CoprocessorStats>(parent, descriptor,
+            self);
 }
 
 CoprocessorModel::~CoprocessorModel()
 {
-    model->destroy(self);
+    descriptor->destroy(self);
 }
 
 } // namespace minor
