@@ -80,6 +80,10 @@ Fetch2::Fetch2(const std::string &name,
     if (outputWidth < 1)
         fatal("%s: decodeInputWidth must be >= 1 (%d)\n", name, outputWidth);
 
+    if (params.vsetStallCycles < -1)
+        fatal("%s: vsetStallCycles must be -1 (predicted as a branch) or a"
+            " count of cycles (%d)\n", name, params.vsetStallCycles);
+
     if (params.fetch2InputBufferSize < 1) {
         fatal("%s: fetch2InputBufferSize must be >= 1 (%d)\n", name,
         params.fetch2InputBufferSize);
