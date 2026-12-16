@@ -574,14 +574,14 @@ cyclicIndexDec(unsigned int index, unsigned int cycle_size)
 }
 
 /** A VCIX instruction as the model receives it */
-static vcix_insn
+static cp_insn
 vcixInsn(const StaticInst &inst)
 {
     const RiscvISA::ExtMachInst &mach_inst =
         static_cast<const RiscvISA::RiscvStaticInst &>(inst).machInst;
     const int vlmul = mach_inst.vtype8.vlmul;
 
-    return vcix_insn{mach_inst.instBits, (uint32_t)mach_inst.vl,
+    return cp_insn{mach_inst.instBits, (uint32_t)mach_inst.vl,
         8u << mach_inst.vtype8.vsew, vlmul < 4 ? vlmul : vlmul - 8};
 }
 
@@ -803,7 +803,7 @@ Execute::issue(ThreadID thread_id)
                         inst->staticInst->opClass() == CoprocessorOp)
                     {
                         CoprocessorModel &accel = *coprocessorModels[fu_index];
-                        const vcix_insn vcix = vcixInsn(*inst->staticInst);
+                        const cp_insn vcix = vcixInsn(*inst->staticInst);
                         const Cycles now = cpu.curCycle();
                         const bool owned = accel.owns(vcix.bits);
 
@@ -831,10 +831,10 @@ Execute::issue(ThreadID thread_id)
                                 const uint64_t answer = accel.issue(vcix,
                                     inst->vcixId, now);
 
-                                if (answer == VCIX_LATENCY_UNKNOWN) {
+                                if (answer == CP_LATENCY_UNKNOWN) {
                                     fatal_if(!accel.answersReady(), "%s: its"
                                         " model's issue returned"
-                                        " VCIX_LATENCY_UNKNOWN and its table"
+                                        " CP_LATENCY_UNKNOWN and its table"
                                         " has no ready", *inst);
                                     inst->vcixResultPending = true;
                                 } else {

@@ -1,6 +1,6 @@
 name: Release gem5 for Coprocessor
 
-# A vcix-v* tag builds build/RISCV/gem5.opt in the system packages of the Coprocessor image and
+# A cp-v* tag builds build/RISCV/gem5.opt in the system packages of the Coprocessor image and
 # publishes it, with configs/, as the release of that tag -- once per host architecture, as
 # gem5-vcix-x86_64.tar.gz and gem5-vcix-aarch64.tar.gz (named after `uname -m`), each built natively
 # on the big runner of its architecture.
@@ -8,7 +8,7 @@ name: Release gem5 for Coprocessor
 on:
   push:
     tags:
-      - 'vcix-v*'
+      - 'cp-v*'
 
 permissions:
   contents: write

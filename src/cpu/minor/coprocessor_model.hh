@@ -18,15 +18,15 @@ namespace gem5
 namespace minor
 {
 
-/** A model's counters as the group 'vcix', one scalar vcix.<group>.<name> per
+/** A model's counters as the group 'cp', one scalar cp.<group>.<name> per
  *  entry. A reset takes the model's cumulative values as the base; a dump
  *  shows each value less its base. */
 class CoprocessorStats : public statistics::Group
 {
   public:
     /** Fatal if the model's list of statistics breaks coprocessor.h */
-    CoprocessorStats(statistics::Group *parent, const vcix_model *model,
-        void *self);
+    CoprocessorStats(statistics::Group *parent,
+        const cp_descriptor *descriptor, void *self);
 
     void resetStats() override;
     void preDumpStats() override;
@@ -34,7 +34,7 @@ class CoprocessorStats : public statistics::Group
   private:
     struct CounterGroup : public statistics::Group
     {
-        CounterGroup(statistics::Group *vcix, const std::string &name);
+        CounterGroup(statistics::Group *cp, const std::string &name);
 
         std::vector<std::unique_ptr<statistics::Scalar>> counters;
     };
@@ -42,7 +42,7 @@ class CoprocessorStats : public statistics::Group
     /** Each entry's value as of now, cumulative since create */
     std::vector<uint64_t> read() const;
 
-    const vcix_model *model;
+    const cp_descriptor *descriptor;
     void *self;
 
     std::vector<std::unique_ptr<CounterGroup>> groups;
@@ -71,58 +71,58 @@ class CoprocessorModel
     bool
     owns(uint32_t bits) const
     {
-        return vcix_owner(model, bits) != nullptr;
+        return cp_decode(descriptor, bits) != nullptr;
     }
 
     bool
-    canAccept(const vcix_insn &insn, uint64_t now) const
+    canAccept(const cp_insn &insn, uint64_t now) const
     {
-        return model->can_accept(self, &insn, now);
+        return descriptor->can_accept(self, &insn, now);
     }
 
     /** The instruction enters; cycles until its result is ready */
     uint64_t
-    issue(const vcix_insn &insn, uint64_t id, uint64_t now)
+    issue(const cp_insn &insn, uint64_t id, uint64_t now)
     {
-        return model->issue(self, &insn, id, now);
+        return descriptor->issue(self, &insn, id, now);
     }
 
     /** Every issued instruction from first on is taken back */
     void
     squash(uint64_t first, uint64_t now)
     {
-        model->squash(self, first, now);
+        descriptor->squash(self, first, now);
     }
 
     void
-    commit(const vcix_insn &insn, uint64_t id, uint64_t now)
+    commit(const cp_insn &insn, uint64_t id, uint64_t now)
     {
-        model->commit(self, &insn, id, now);
+        descriptor->commit(self, &insn, id, now);
     }
 
-    bool ticks() const { return model->tick != nullptr; }
+    bool ticks() const { return descriptor->tick != nullptr; }
 
     /** Whether the result of an instruction issued with no latency is ready */
     bool
     ready(uint64_t id, uint64_t now) const
     {
-        return model->ready(self, id, now);
+        return descriptor->ready(self, id, now);
     }
 
-    bool answersReady() const { return model->ready != nullptr; }
+    bool answersReady() const { return descriptor->ready != nullptr; }
 
     /** One cycle, before the cycle's other calls */
     void
     tick(uint64_t now)
     {
-        model->tick(self, now);
+        descriptor->tick(self, now);
     }
 
   private:
     /** The table of the library at path; a library is loaded once */
-    static const vcix_model *load(const std::string &path);
+    static const cp_descriptor *load(const std::string &path);
 
-    const vcix_model *model;
+    const cp_descriptor *descriptor;
     void *self;
 
     std::unique_ptr<CoprocessorStats> stats;
