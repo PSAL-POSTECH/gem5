@@ -44,11 +44,44 @@ def format VConfOp(code, write_code, declare_class, branch_class, *flags) {{
     decoder_output = VConfConstructor.subst(iop)
     decode_block = VConfDecodeBlock.subst(iop)
 
+    # What decode can resolve: vsetivli always; vsetvli when its AVL is not
+    # read (rs1 = x0); vsetvl never (its vtype is a register).
+    if name == "vsetivli":
+        iop.resolve_code = (
+            "uint64_t rs1_bits = -1; uint64_t requested_vl = uimm; "
+            "uint64_t requested_vtype = zimm10;")
+    elif name == "vsetvli":
+        iop.resolve_code = (
+            "if (machInst.rs1 != 0) return false; uint64_t rs1_bits = 0; "
+            "uint64_t requested_vl = 0; uint64_t requested_vtype = zimm11;")
+    else:
+        iop.resolve_code = "return false; uint64_t rs1_bits = 0; " \
+            "uint64_t requested_vl = 0; uint64_t requested_vtype = 0;"
+    exec_output = VConfExecute.subst(iop) + VConfResolve.subst(iop)
     if "vsetivli" in name:
         branchTargetTemplate = eval(branch_class)
-        exec_output = VConfExecute.subst(iop) + branchTargetTemplate.subst(iop)
-    else:
-        exec_output = VConfExecute.subst(iop)
+        exec_output += branchTargetTemplate.subst(iop)
+}};
+
+def template VConfResolve {{
+    bool
+    %(class_name)s::resolveAtDecode(PCStateBase &own_base,
+                                    PCStateBase &next_base) const
+    {
+        %(resolve_code)s
+        auto &own = own_base.as<RiscvISA::PCState>();
+        auto &next = next_base.as<RiscvISA::PCState>();
+        VTYPE new_vtype = getNewVtype(own.vtype(), requested_vtype);
+        uint32_t vlmax = new_vtype.vill ? 0 : getVlmax(new_vtype, vlen);
+        uint32_t new_vl = getNewVL(
+            own.vl(), requested_vl, vlmax, machInst.rd, rs1_bits);
+        for (RiscvISA::PCState *pc : {&own, &next}) {
+            pc->new_vconf(true);
+            pc->vtype(new_vtype);
+            pc->vl(new_vl);
+        }
+        return true;
+    }
 }};
 
 def template VSetVlDeclare {{
@@ -67,6 +100,8 @@ def template VSetVlDeclare {{
         /// Constructor.
         %(class_name)s(ExtMachInst machInst, uint32_t elen, uint32_t vlen);
         Fault execute(ExecContext *, trace::InstRecord *) const override;
+        bool resolveAtDecode(PCStateBase &own,
+                             PCStateBase &next) const override;
 
         using %(base_class)s::generateDisassembly;
 
@@ -89,6 +124,8 @@ def template VSetiVliDeclare {{
         /// Constructor.
         %(class_name)s(ExtMachInst machInst, uint32_t elen, uint32_t vlen);
         Fault execute(ExecContext *, trace::InstRecord *) const override;
+        bool resolveAtDecode(PCStateBase &own,
+                             PCStateBase &next) const override;
         std::unique_ptr<PCStateBase> branchTarget(
                 const PCStateBase &branch_pc) const override;
 

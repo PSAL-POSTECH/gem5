@@ -184,6 +184,9 @@ class MinorDynInst : public RefCounted
      *  instruction or a sys call) */
     bool triedToPredict = false;
 
+    /** A vset Fetch2 applied at decode (StaticInst::resolveAtDecode) */
+    bool vconfAtDecode = false;
+
     /** This instruction was predicted to change control flow and
      *  the following instructions will have a newer predictionSeqNum */
     bool predictedTaken = false;

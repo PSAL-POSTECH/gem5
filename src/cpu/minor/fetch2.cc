@@ -72,6 +72,7 @@ Fetch2::Fetch2(const std::string &name,
     nextStageReserve(next_stage_input_buffer),
     outputWidth(params.decodeInputWidth),
     processMoreThanOneInput(params.fetch2CycleInput),
+    vsetAtDecode(params.vsetStallCycles >= 0),
     branchPredictor(*params.branchPred),
     fetchInfo(params.numThreads),
     threadPriority(0), stats(&cpu_)
@@ -457,9 +458,17 @@ Fetch2::evaluate()
                     /* Advance PC for the next instruction */
                     decoded_inst->advancePC(*fetch_info.pc);
 
-                    /* Predict any branches and issue a branch if
-                     *  necessary */
-                    predictBranch(dyn_inst, prediction);
+                    /* A vset decode resolves carries its new vtype and vl
+                     *  to the next instruction here, unpredicted; predict
+                     *  any other branch and issue a branch if necessary */
+                    if (vsetAtDecode && decoded_inst->resolveAtDecode(
+                            *dyn_inst->pc, *fetch_info.pc)) {
+                        dyn_inst->vconfAtDecode = true;
+                        DPRINTF(Branch, "vset applied at decode: %s next pc:"
+                            " %s\n", *dyn_inst, *fetch_info.pc);
+                    } else {
+                        predictBranch(dyn_inst, prediction);
+                    }
                 } else {
                     DPRINTF(Fetch, "Inst not ready yet\n");
                 }

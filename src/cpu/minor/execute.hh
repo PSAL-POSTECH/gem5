@@ -83,6 +83,9 @@ class Execute : public Named
     /** Number of instructions that can be issued per cycle */
     unsigned int issueLimit;
 
+    /** BaseMinorCPU.vsetStallCycles */
+    int vsetStallCycles;
+
     /** Number of memory ops that can be issued per cycle */
     unsigned int memoryIssueLimit;
 
@@ -171,7 +174,13 @@ class Execute : public Named
             streamSeqNum(other.streamSeqNum),
             lastPredictionSeqNum(other.lastPredictionSeqNum),
             drainState(other.drainState)
-        { }
+        {
+            vectorIssueFrom = other.vectorIssueFrom;
+        }
+
+        /** The first cycle a vector instruction may issue after a vset
+         *  applied at decode */
+        Cycles vectorIssueFrom = Cycles(0);
 
         /** In-order instructions either in FUs or the LSQ */
         Queue<QueuedInst, ReportTraitsAdaptor<QueuedInst> > *inFlightInsts;

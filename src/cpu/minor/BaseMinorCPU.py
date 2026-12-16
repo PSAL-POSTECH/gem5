@@ -406,6 +406,13 @@ class BaseMinorCPU(BaseCPU):
         "Allow Execute to use instructions from more than one input cycle"
         " each cycle",
     )
+    vsetStallCycles = Param.Int(
+        -1,
+        "A vset whose new vtype and vl decode resolves (vsetivli; vsetvli "
+        "with rs1 = x0) is applied at decode, not predicted, and a vector "
+        "instruction after it issues no earlier than this many cycles after "
+        "the next cycle. -1: every vset is predicted as a branch.",
+    )
     executeIssueLimit = Param.Unsigned(
         2, "Number of issuable instructions in Execute each cycle"
     )

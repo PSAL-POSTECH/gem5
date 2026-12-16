@@ -91,6 +91,9 @@ class Fetch2 : public Named
      *  there is room in the output to contain its processed data */
     bool processMoreThanOneInput;
 
+    /** Apply decode-resolvable vsets at decode (vsetStallCycles >= 0) */
+    bool vsetAtDecode;
+
     /** Branch predictor passed from Python configuration */
     branch_prediction::BPredUnit &branchPredictor;
 
