@@ -73,6 +73,7 @@ Execute::Execute(const std::string &name_, MinorCPU &cpu_,
       out(out_),
       cpu(cpu_),
       issueLimit(params.executeIssueLimit),
+      vsetStallCycles(params.vsetStallCycles),
       memoryIssueLimit(params.executeMemoryIssueLimit),
       commitLimit(params.executeCommitLimit),
       memoryCommitLimit(params.executeMemoryCommitLimit),
@@ -713,6 +714,12 @@ Execute::issue(ThreadID thread_id)
                 *inst, thread.streamSeqNum);
             issued = true;
             discarded = true;
+        } else if (!inst->isFault() && inst->staticInst->isVector() &&
+            !inst->vconfAtDecode && cpu.curCycle() < thread.vectorIssueFrom)
+        {
+            DPRINTF(MinorExecute, "Can't issue inst: %s before cycle %d:"
+                " a vset is in flight\n", *inst, thread.vectorIssueFrom);
+            issued = false;
         } else {
             /* Try and issue an instruction into an FU, assume we didn't and
              * fix that in the loop */
@@ -984,6 +991,11 @@ Execute::issue(ThreadID thread_id)
         }
 
         if (issued) {
+            if (!discarded && inst->isInst() && inst->vconfAtDecode) {
+                thread.vectorIssueFrom =
+                    cpu.curCycle() + Cycles(1 + vsetStallCycles);
+            }
+
             /* Generate MinorTrace's MinorInst lines.  Do this at commit
              *  to allow better instruction annotation? */
             if (debug::MinorTrace && !inst->isBubble()) {

@@ -352,6 +352,20 @@ class StaticInst : public RefCounted, public StaticInstFlags
             ThreadContext *tc) const;
 
     /**
+     * For an instruction whose only effect on the PC state is known when it
+     * is decoded (a RISC-V vset whose new vtype and vl follow from the
+     * instruction and the current vtype and vl alone): set `own`, this
+     * instruction's PC state, to the state it leaves once executed, and
+     * `next`, the PC state fetch decodes the next instruction with, to the
+     * new configuration. False, changing nothing, for every other instruction.
+     */
+    virtual bool
+    resolveAtDecode(PCStateBase &own, PCStateBase &next) const
+    {
+        return false;
+    }
+
+    /**
      * Return string representation of disassembled instruction.
      * The default version of this function will call the internal
      * virtual generateDisassembly() function to get the string,

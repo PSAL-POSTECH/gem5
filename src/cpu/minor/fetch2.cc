@@ -72,12 +72,17 @@ Fetch2::Fetch2(const std::string &name,
     nextStageReserve(next_stage_input_buffer),
     outputWidth(params.decodeInputWidth),
     processMoreThanOneInput(params.fetch2CycleInput),
+    vsetAtDecode(params.vsetStallCycles >= 0),
     branchPredictor(*params.branchPred),
     fetchInfo(params.numThreads),
     threadPriority(0), stats(&cpu_)
 {
     if (outputWidth < 1)
         fatal("%s: decodeInputWidth must be >= 1 (%d)\n", name, outputWidth);
+
+    if (params.vsetStallCycles < -1)
+        fatal("%s: vsetStallCycles must be -1 (predicted as a branch) or a"
+            " count of cycles (%d)\n", name, params.vsetStallCycles);
 
     if (params.fetch2InputBufferSize < 1) {
         fatal("%s: fetch2InputBufferSize must be >= 1 (%d)\n", name,
@@ -457,9 +462,17 @@ Fetch2::evaluate()
                     /* Advance PC for the next instruction */
                     decoded_inst->advancePC(*fetch_info.pc);
 
-                    /* Predict any branches and issue a branch if
-                     *  necessary */
-                    predictBranch(dyn_inst, prediction);
+                    /* A vset decode resolves carries its new vtype and vl
+                     *  to the next instruction here, unpredicted; predict
+                     *  any other branch and issue a branch if necessary */
+                    if (vsetAtDecode && decoded_inst->resolveAtDecode(
+                            *dyn_inst->pc, *fetch_info.pc)) {
+                        dyn_inst->vconfAtDecode = true;
+                        DPRINTF(Branch, "vset applied at decode: %s next pc:"
+                            " %s\n", *dyn_inst, *fetch_info.pc);
+                    } else {
+                        predictBranch(dyn_inst, prediction);
+                    }
                 } else {
                     DPRINTF(Fetch, "Inst not ready yet\n");
                 }
