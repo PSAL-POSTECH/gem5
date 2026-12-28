@@ -42,6 +42,8 @@
 
 #include "arch/riscv/faults.hh"
 #include "arch/riscv/insts/static_inst.hh"
+#include "arch/riscv/isa.hh"
+#include "base/intmath.hh"
 #include "cpu/minor/cpu.hh"
 #include "cpu/minor/exec_context.hh"
 #include "cpu/minor/fetch1.hh"
@@ -159,7 +161,9 @@ Execute::Execute(const std::string &name_, MinorCPU &cpu_,
             coprocessorModels[i] = std::make_unique<CoprocessorModel>(
                 fu_description->coprocessorModel,
                 fu_description->coprocessorConfigKeys,
-                fu_description->coprocessorConfigValues, fu_description);
+                fu_description->coprocessorConfigValues,
+                fu_description->coprocessorSlotInsns,
+                fu_description->coprocessorSlotsPerRegister, fu_description);
         }
 
         /* Note the total number of instruction slots (for sizing
@@ -175,6 +179,16 @@ Execute::Execute(const std::string &name_, MinorCPU &cpu_,
     }
 
     unitStats = std::make_unique<UnitStats>(cpu, funcUnits);
+
+    for (const FUPipeline *fu : funcUnits) {
+        const OpClass slot_class = fu->description.coprocessorSlotOpClass;
+        fatal_if(!fu->description.coprocessorSlotInsns.empty() &&
+            std::none_of(funcUnits.begin(), funcUnits.end(),
+                [=](FUPipeline *f) { return f->provides(slot_class); }),
+            "%s: no functional unit runs %s, the class whose units give the"
+            " slots of coprocessorSlotInsns", name_,
+            enums::OpClassStrings[slot_class]);
+    }
 
     /** Check that there is a functional unit for all operation classes */
     for (int op_class = No_OpClass + 1; op_class < Num_OpClasses; op_class++) {
@@ -597,6 +611,39 @@ Execute::vcixOwner(uint32_t bits)
     return nullptr;
 }
 
+bool
+Execute::vcixTakeSlots(const MinorDynInstPtr &inst, const cp_insn &vcix,
+    unsigned int fu_index, unsigned int &num_insts_issued)
+{
+    auto *isa = static_cast<RiscvISA::ISA *>(
+        cpu.getContext(inst->id.threadId)->getIsaPtr());
+    const unsigned int group = 1u << std::max(vcix.lmul_log2, 0);
+    const unsigned int dests = inst->staticInst->numDestRegs();
+    /* The registers its vl writes, twice as many where it widens; a model
+     * given an operand and no destination takes the whole group */
+    const unsigned int registers = dests ?
+        divCeil(uint64_t(vcix.vl) * vcix.sew_bits * (dests / group),
+            isa->getVecLenInBits()) : group;
+    const unsigned int slots = registers *
+        coprocessorModels[fu_index]->slotsPerRegister(vcix.bits);
+    const OpClass slot_class =
+        funcUnits[fu_index]->description.coprocessorSlotOpClass;
+
+    for (FUPipeline *fu : funcUnits) {
+        if (inst->vcixSlotsTaken == slots || num_insts_issued == issueLimit)
+            break;
+        if (!fu->provides(slot_class) || fu->alreadyPushed() ||
+            fu->stalled || !fu->canInsert())
+        {
+            continue;
+        }
+        fu->takeSlot();
+        if (++inst->vcixSlotsTaken != slots)
+            num_insts_issued++;
+    }
+    return inst->vcixSlotsTaken == slots;
+}
+
 void
 Execute::vcixTick()
 {
@@ -830,6 +877,12 @@ Execute::issue(ThreadID thread_id)
                             DPRINTF(MinorExecute, "Can't issue inst: %s,"
                                 " the accelerator model is not accepting"
                                 " it\n", *inst);
+                        } else if (owned && !vcixTakeSlots(inst, vcix,
+                            fu_index, num_insts_issued))
+                        {
+                            DPRINTF(MinorExecute, "Can't issue inst: %s yet,"
+                                " it has %d of its functional unit slots\n",
+                                *inst, inst->vcixSlotsTaken);
                         } else {
                             Cycles lat(0);
 
@@ -2285,7 +2338,9 @@ Execute::UnitStats::sample()
         if (unit->busy)
             unit->admitted += uint64_t(stopped);
         unit->busy = std::any_of(unit->fus.begin(), unit->fus.end(),
-            [](const FUPipeline *fu) { return fu->occupancy != 0; });
+            [](const FUPipeline *fu) {
+                return fu->occupancy != 0 || !fu->canInsert();
+            });
         if (unit->busy)
             unit->admitted++;
     }

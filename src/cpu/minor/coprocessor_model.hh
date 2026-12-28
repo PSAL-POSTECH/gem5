@@ -5,6 +5,7 @@
 #define __CPU_MINOR_COPROCESSOR_MODEL_HH__
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -56,11 +57,14 @@ class CoprocessorStats : public statistics::Group
 class CoprocessorModel
 {
   public:
-    /** Fatal if the library cannot be used or the model refuses the keys;
-     *  the model's statistics, if it has any, go under parent */
+    /** Fatal if the library cannot be used, the model refuses the keys or
+     *  has no instruction of a name in slot_insns; the model's statistics,
+     *  if it has any, go under parent */
     CoprocessorModel(const std::string &path,
         const std::vector<std::string> &keys,
         const std::vector<std::string> &values,
+        const std::vector<std::string> &slot_insns,
+        const std::vector<unsigned int> &slots_per_register,
         statistics::Group *parent);
 
     ~CoprocessorModel();
@@ -72,6 +76,14 @@ class CoprocessorModel
     owns(uint32_t bits) const
     {
         return cp_decode(descriptor, bits) != nullptr;
+    }
+
+    /** The functional unit slots the instruction takes for a register */
+    unsigned int
+    slotsPerRegister(uint32_t bits) const
+    {
+        auto found = slots.find(cp_decode(descriptor, bits));
+        return found == slots.end() ? 0 : found->second;
     }
 
     bool
@@ -124,6 +136,9 @@ class CoprocessorModel
 
     const cp_descriptor *descriptor;
     void *self;
+
+    /** The slots for a register of each instruction that takes any */
+    std::map<const cp_encoding *, unsigned int> slots;
 
     std::unique_ptr<CoprocessorStats> stats;
 };

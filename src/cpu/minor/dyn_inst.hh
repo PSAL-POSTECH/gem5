@@ -240,6 +240,9 @@ class MinorDynInst : public RefCounted
     /** The id the Coprocessor model knows this instruction by */
     uint64_t vcixId = 0;
 
+    /** The slots of other functional units it has taken before its issue */
+    unsigned int vcixSlotsTaken = 0;
+
     /** The model has not yet said the result of this instruction is ready */
     bool vcixResultPending = false;
 
