@@ -74,6 +74,7 @@ Execute::Execute(const std::string &name_, MinorCPU &cpu_,
       cpu(cpu_),
       issueLimit(params.executeIssueLimit),
       vsetStallCycles(params.vsetStallCycles),
+      vsetSameCycle(params.vsetSameCycle),
       memoryIssueLimit(params.executeMemoryIssueLimit),
       commitLimit(params.executeCommitLimit),
       memoryCommitLimit(params.executeMemoryCommitLimit),
@@ -991,7 +992,8 @@ Execute::issue(ThreadID thread_id)
         }
 
         if (issued) {
-            if (!discarded && inst->isInst() && inst->vconfAtDecode) {
+            if (!discarded && inst->isInst() && inst->vconfAtDecode &&
+                !vsetSameCycle) {
                 thread.vectorIssueFrom =
                     cpu.curCycle() + Cycles(1 + vsetStallCycles);
             }

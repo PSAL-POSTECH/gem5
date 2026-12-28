@@ -86,6 +86,9 @@ class Execute : public Named
     /** BaseMinorCPU.vsetStallCycles */
     int vsetStallCycles;
 
+    /** BaseMinorCPU.vsetSameCycle */
+    bool vsetSameCycle;
+
     /** Number of memory ops that can be issued per cycle */
     unsigned int memoryIssueLimit;
 
