@@ -88,6 +88,7 @@ class MultiPortScratchpad : public AbstractMemory
     std::vector<std::unique_ptr<MemoryPort>> ports;
 
     const unsigned loadPorts;
+    const unsigned sublanes;
     const unsigned storePorts;
     const unsigned accessPorts;
     const Cycles latency;
@@ -95,6 +96,11 @@ class MultiPortScratchpad : public AbstractMemory
     /** The cycle the counts below belong to. */
     Cycles window;
     unsigned loadsThisCycle = 0;
+    /** Load ports that reads accepted before still take in later cycles */
+    unsigned loadsOwed = 0;
+
+    /** The load ports a read takes: the words of its fullest sublane */
+    unsigned loadsOf(PacketPtr pkt) const;
     unsigned storesThisCycle = 0;
 
     EventFunctionWrapper retryEvent;

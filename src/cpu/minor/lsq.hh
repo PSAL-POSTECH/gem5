@@ -550,6 +550,11 @@ class LSQ : public Named
     /** Memory system access width (and snap) in bytes */
     const Addr lineWidth;
 
+    /** The block a request is split at: a line, or for a strided load's
+     *  register read in one access, a page */
+    unsigned int widthOf(MinorDynInstPtr inst, bool is_load,
+                         unsigned int size) const;
+
   public:
     /** The LSQ consists of three queues: requests, transfers and the
      *  store buffer storeBuffer. */

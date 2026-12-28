@@ -45,4 +45,10 @@ class MultiPortScratchpad(AbstractMemory):
     access_ports = Param.Unsigned(
         4, "Reads and writes together accepted per cycle"
     )
+    sublanes = Param.Unsigned(
+        8,
+        "The words of 4 bytes side by side, each from its own sublane, that "
+        "one access reads; a masked read takes as many load ports as words "
+        "it has in its fullest sublane",
+    )
     latency = Param.Cycles(1, "Request to response, in cycles of clk_domain")

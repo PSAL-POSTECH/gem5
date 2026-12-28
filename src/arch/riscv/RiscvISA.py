@@ -95,6 +95,13 @@ class RiscvISA(BaseISA):
     riscv_type = Param.RiscvType("RV64", "RV32 or RV64")
 
     enable_rvv = Param.Bool(True, "Enable vector extension")
+    strided_load_one_access = Param.Bool(
+        False,
+        "An unmasked strided load reads a register's elements in one access, "
+        "the bytes between them not enabled, whatever cache lines it spans. "
+        "For a data port on a memory that takes such an access, as "
+        "MultiPortScratchpad does; not on a cache",
+    )
     vlen = Param.RiscvVectorLength(
         256,
         "Length of each vector register in bits. \
