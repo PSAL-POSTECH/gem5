@@ -1344,13 +1344,17 @@ template<typename ElemType>
     for (int i = 0; i < num_microops && micro_vl >= 0; ++i) {
         microop = new %(class_name)sMicro<ElemType>(_machInst, micro_vl, i,
                                                     _elen, _vlen);
-        microop->setDelayedCommit();
+        if (num_microops > 1)
+            microop->setDelayedCommit();
         this->microops.push_back(microop);
         micro_vl = std::min(tmp_vl -= micro_vlmax, micro_vlmax);
     }
-    microop = new VMaskMergeMicroInst(_machInst, _machInst.vd,
-        this->microops.size(), _elen, _vlen, sizeof(ElemType));
-    this->microops.push_back(microop);
+    // of one register the compare writes vd itself
+    if (num_microops > 1) {
+        microop = new VMaskMergeMicroInst(_machInst, _machInst.vd,
+            this->microops.size(), _elen, _vlen, sizeof(ElemType));
+        this->microops.push_back(microop);
+    }
 
     this->microops.front()->setFirstMicroop();
     this->microops.back()->setLastMicroop();
@@ -1425,6 +1429,10 @@ Fault
     const uint32_t bit_offset = vlenb / sizeof(ElemType);
     const uint32_t offset = bit_offset * microIdx;
 
+    // mask tails are agnostic: ones, as VMaskMergeMicroInst writes them
+    if (destRegIdx(0).index() < VecMemInternalReg0)
+        tmp_d0.set(0xff);
+
     %(code)s;
     %(op_wb)s;
     return NoFault;
@@ -1465,13 +1473,17 @@ template<typename ElemType>
     for (int i = 0; i < num_microops && micro_vl >= 0; ++i) {
         microop = new %(class_name)sMicro<ElemType>(_machInst, micro_vl, i,
                                                     _elen, _vlen);
-        microop->setDelayedCommit();
+        if (num_microops > 1)
+            microop->setDelayedCommit();
         this->microops.push_back(microop);
         micro_vl = std::min(tmp_vl -= micro_vlmax, micro_vlmax);
     }
-    microop = new VMaskMergeMicroInst(_machInst, _machInst.vd,
-        this->microops.size(), _elen, _vlen, sizeof(ElemType));
-    this->microops.push_back(microop);
+    // of one register the compare writes vd itself
+    if (num_microops > 1) {
+        microop = new VMaskMergeMicroInst(_machInst, _machInst.vd,
+            this->microops.size(), _elen, _vlen, sizeof(ElemType));
+        this->microops.push_back(microop);
+    }
 
     this->microops.front()->setFirstMicroop();
     this->microops.back()->setLastMicroop();
@@ -1544,6 +1556,10 @@ Fault
 
     const uint32_t bit_offset = vlenb / sizeof(ElemType);
     const uint32_t offset = bit_offset * microIdx;
+
+    // mask tails are agnostic: ones, as VMaskMergeMicroInst writes them
+    if (destRegIdx(0).index() < VecMemInternalReg0)
+        tmp_d0.set(0xff);
 
     %(code)s;
     %(op_wb)s;
