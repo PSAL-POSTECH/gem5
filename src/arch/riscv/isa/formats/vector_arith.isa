@@ -586,7 +586,8 @@ def format VectorIntMaskFormat(code, category, *flags) {{
     mask_cond = inst_name not in ['vmadc', 'vmsbc']
     need_elem_idx = mask_cond or code.find("ei") != -1
 
-    dest_reg_id = "vecRegClass[VecMemInternalReg0 + _microIdx]"
+    dest_reg_id = "vecRegClass[vtype_regs_per_group(vtype) > 1 ? " \
+        "int(VecMemInternalReg0 + _microIdx) : int(_machInst.vd)]"
     src1_reg_id = ""
     if category == "OPIVV":
         src1_reg_id = "vecRegClass[_machInst.vs1 + _microIdx]"
@@ -1122,7 +1123,8 @@ def format VectorFloatMaskFormat(code, category, *flags) {{
          'declare_varith_template': declareVArithTemplate(Name, 'float', 16)},
         flags
     )
-    dest_reg_id = "vecRegClass[VecMemInternalReg0 + _microIdx]"
+    dest_reg_id = "vecRegClass[vtype_regs_per_group(vtype) > 1 ? " \
+        "int(VecMemInternalReg0 + _microIdx) : int(_machInst.vd)]"
     src1_reg_id = ""
     if category == "OPFVV":
         src1_reg_id = "vecRegClass[_machInst.vs1 + _microIdx]"
