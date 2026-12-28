@@ -415,6 +415,11 @@ class BaseMinorCPU(BaseCPU):
         "the next cycle. -1: every vset is predicted as a branch (gem5's own "
         "model). No effect outside RISC-V."
     )
+    vsetSameCycle = Param.Bool(
+        False,
+        "A vector instruction may issue in the cycle of the vset before it, "
+        "if decode applied that vset; vsetStallCycles has no effect then",
+    )
     executeIssueLimit = Param.Unsigned(
         2, "Number of issuable instructions in Execute each cycle"
     )

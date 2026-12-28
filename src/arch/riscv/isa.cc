@@ -38,6 +38,7 @@
 
 #include "arch/riscv/faults.hh"
 #include "arch/riscv/insts/static_inst.hh"
+#include "arch/riscv/insts/vector.hh"
 #include "arch/riscv/interrupts.hh"
 #include "arch/riscv/mmu.hh"
 #include "arch/riscv/pagetable.hh"
@@ -315,6 +316,7 @@ ISA::ISA(const Params &p) : BaseISA(p, "riscv"),
     _regClasses.push_back(&miscRegClass);
 
     if (enableRvv) {
+        VlStrideElementMicroInst::oneAccess = p.strided_load_one_access;
         fatal_if(p.vlen < p.elen, "VLEN should be greater or equal",
                  "than ELEN. Ch. 2RISC-V vector spec.");
 

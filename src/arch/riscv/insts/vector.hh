@@ -522,6 +522,18 @@ class VlElementMicroInst : public VectorMemMicroInst
         Addr pc, const loader::SymbolTable *symtab) const override;
 };
 
+/** A strided load's: one element, or `whole`, a register's in one access */
+class VlStrideElementMicroInst : public VlElementMicroInst
+{
+  public:
+    /** RiscvISA.strided_load_one_access */
+    static inline bool oneAccess = false;
+    bool whole = false;
+
+  protected:
+    using VlElementMicroInst::VlElementMicroInst;
+};
+
 class VsElementMacroInst : public VectorMemMacroInst
 {
   protected:

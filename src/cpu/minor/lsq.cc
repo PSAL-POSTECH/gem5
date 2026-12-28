@@ -37,6 +37,7 @@
 
 #include "cpu/minor/lsq.hh"
 
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
 
@@ -145,6 +146,19 @@ LSQ::LSQRequest::containsAddrRangeOf(LSQRequestPtr other_request)
     AddrRangeCoverage ret = containsAddrRangeOf(
         request->getPaddr(), request->getSize(),
         other_request->request->getPaddr(), other_request->request->getSize());
+    /* A load that reads none of this one's bytes is not covered by it */
+    if (ret != NoAddrRangeCoverage && other_request->isLoad &&
+        other_request->request->isMasked()) {
+        const auto &enable = other_request->request->getByteEnable();
+        const Addr first = other_request->request->getPaddr();
+        const Addr from = std::max(first, request->getPaddr());
+        const Addr to = std::min(first + other_request->request->getSize(),
+                                 request->getPaddr() + request->getSize());
+        if (std::none_of(enable.begin() + (from - first),
+                         enable.begin() + (to - first),
+                         [](bool on) { return on; }))
+            return NoAddrRangeCoverage;
+    }
     /* If there is a strobe mask then store data forwarding might not be
      * correct. Instead of checking enablemant of every byte we just fall back
      * to PartialAddrRangeCoverage to prohibit store data forwarding */
@@ -420,7 +434,7 @@ LSQ::SplitDataRequest::makeFragmentRequests()
 {
     Addr base_addr = request->getVaddr();
     unsigned int whole_size = request->getSize();
-    unsigned int line_width = port.lineWidth;
+    unsigned int line_width = port.widthOf(inst, isLoad, whole_size);
 
     unsigned int fragment_size;
     Addr fragment_addr;
@@ -1608,6 +1622,18 @@ LSQ::needsToTick()
     return ret;
 }
 
+unsigned int
+LSQ::widthOf(MinorDynInstPtr inst, bool is_load, unsigned int size) const
+{
+    /* An element of a strided load is at most 8 bytes: more is a register's
+     *  elements in one access (RiscvISA.strided_load_one_access). It is
+     *  split where its translation may change, at a page */
+    constexpr unsigned int page = 4096;
+    const bool whole = is_load && size > sizeof(uint64_t) &&
+        inst->staticInst->opClass() == enums::SimdStridedLoad;
+    return whole ? page : lineWidth;
+}
+
 Fault
 LSQ::pushRequest(MinorDynInstPtr inst, bool isLoad, uint8_t *data,
                  unsigned int size, Addr addr, Request::Flags flags,
@@ -1620,7 +1646,8 @@ LSQ::pushRequest(MinorDynInstPtr inst, bool isLoad, uint8_t *data,
         return inst->translationFault;
     }
 
-    bool needs_burst = transferNeedsBurst(addr, size, lineWidth);
+    const unsigned int width = widthOf(inst, isLoad, size);
+    bool needs_burst = transferNeedsBurst(addr, size, width);
 
     if (needs_burst && inst->staticInst->isAtomic()) {
         // AMO requests that access across a cache line boundary are not
@@ -1642,7 +1669,7 @@ LSQ::pushRequest(MinorDynInstPtr inst, bool isLoad, uint8_t *data,
     DPRINTF(MinorMem, "Pushing request (%s) addr: 0x%x size: %d flags:"
         " 0x%x%s lineWidth : 0x%x\n",
         (isLoad ? "load" : "store/atomic"), addr, size, flags,
-            (needs_burst ? " (needs burst)" : ""), lineWidth);
+            (needs_burst ? " (needs burst)" : ""), width);
 
     if (!isLoad) {
         /* Request_data becomes the property of a ...DataRequest (see below)

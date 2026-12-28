@@ -30,6 +30,7 @@
 
 #include <algorithm>
 
+#include "base/intmath.hh"
 #include "base/trace.hh"
 #include "debug/Drain.hh"
 #include "debug/MultiPortScratchpad.hh"
@@ -43,12 +44,14 @@ namespace memory
 MultiPortScratchpad::MultiPortScratchpad(
         const MultiPortScratchpadParams &p) :
     AbstractMemory(p),
-    loadPorts(p.load_ports), storePorts(p.store_ports),
+    loadPorts(p.load_ports), sublanes(p.sublanes),
+    storePorts(p.store_ports),
     accessPorts(p.access_ports),
     latency(p.latency), window(0),
     retryEvent([this]{ sendRetries(); }, name() + ".retry"),
     stats(*this)
 {
+    fatal_if(sublanes == 0, "%s: sublanes must be at least 1", name());
     fatal_if(loadPorts == 0 || storePorts == 0 || accessPorts == 0,
              "%s: load_ports, store_ports and access_ports must be at "
              "least 1", name());
@@ -79,8 +82,33 @@ MultiPortScratchpad::rollWindow()
         stats.storesPerCycle.sample(storesThisCycle);
         stats.accessesPerCycle.sample(loadsThisCycle + storesThisCycle);
     }
-    loadsThisCycle = storesThisCycle = 0;
+    loadsOwed -= std::min<uint64_t>(
+        loadsOwed, uint64_t{now - window - 1} * loadPorts);
+    loadsThisCycle = std::min(loadsOwed, loadPorts);
+    loadsOwed -= loadsThisCycle;
+    storesThisCycle = 0;
     window = now;
+}
+
+unsigned
+MultiPortScratchpad::loadsOf(PacketPtr pkt) const
+{
+    if (!pkt->isRead() || !pkt->req->isMasked())
+        return 1;
+    constexpr unsigned wordBytes = 4;
+    std::vector<unsigned> words(sublanes);
+    const std::vector<bool> &enable = pkt->req->getByteEnable();
+    const Addr from = pkt->getAddr();
+    Addr last = MaxAddr;
+    unsigned most = 1;
+    for (size_t i = 0; i < enable.size(); i++) {
+        const Addr word = (from + i) / wordBytes;
+        if (enable[i] && word != last) {
+            most = std::max(most, ++words[word % sublanes]);
+            last = word;
+        }
+    }
+    return most;
 }
 
 bool
@@ -120,6 +148,13 @@ MultiPortScratchpad::recvTimingReq(PacketPtr pkt, MemoryPort &port)
         return false;
     }
     used++;
+    const unsigned more = loadsOf(pkt) - 1;
+    if (more) {
+        const unsigned now = std::min(more, loadPorts - loadsThisCycle);
+        loadsThisCycle += now;
+        loadsOwed += more - now;
+    }
+    const Cycles extra(more ? divCeil(loadsOwed, loadPorts) : 0);
     if (is_write)
         stats.stores++;
     else
@@ -136,7 +171,7 @@ MultiPortScratchpad::recvTimingReq(PacketPtr pkt, MemoryPort &port)
     }
     assert(pkt->isResponse());
 
-    Tick when = curTick() + receive_delay + cyclesToTicks(latency);
+    Tick when = curTick() + receive_delay + cyclesToTicks(latency + extra);
     DPRINTF(MultiPortScratchpad, "port[%d] %s %#llx accepted (%d/%d), "
             "response at %llu\n", port.id, pkt->cmdString(), pkt->getAddr(),
             used, is_write ? storePorts : loadPorts, when);

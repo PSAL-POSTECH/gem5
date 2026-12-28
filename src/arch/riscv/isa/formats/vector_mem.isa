@@ -214,7 +214,7 @@ def format VlStrideOp(
     (header_output, decoder_output, decode_block, exec_output) = \
         VMemBase(name, Name, ea_code, memacc_code, mem_flags, inst_flags,
                  'VlElementMacroInst', exec_template_base='VlStride',
-                 microop_template_base="VlElement")
+                 microop_template_base="VlStrideElement")
 }};
 
 def format VsStrideOp(
