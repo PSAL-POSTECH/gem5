@@ -178,15 +178,24 @@ let {{
             code += f'template class {class_name}<{type_name}{size}_t>;\n'
         return code
 
-    # The part of Zvfbfa that is here: bf16 at SEW=16 with vtype.altfmt.
-    BF16_ARITH = [f'vf{op}_{form}'
-                  for op in ('add', 'sub', 'mul', 'min', 'max')
-                  for form in ('vv', 'vf')]
+    # The part of Zvfbfa that is here takes bf16 with vtype.altfmt: at SEW=16,
+    BF16_OPS = [f'{op}_{form}' for ops, forms in (
+        ('vfadd vfsub vfmul vfmin vfmax', 'vv vf'),
+        ('vmfeq vmfne vmflt vmfle', 'vv vf'), ('vmfgt vmfge', 'vf'),
+        ('vfwadd vfwsub', 'vv vf wv wf'), ('vfclass', 'v'))
+        for op in ops.split() for form in forms.split()]
+    # and at SEW=8, to and from integers. Their ElemType is then ofp8e5m2_t,
+    # the 8-bit element whose double width is bf16.
+    BF16_INT8_CVTS = ['vfwcvt_f_xu_v', 'vfwcvt_f_x_v',
+                      'vfncvt_xu_f_w', 'vfncvt_x_f_w',
+                      'vfncvt_rtz_xu_f_w', 'vfncvt_rtz_x_f_w']
 
-    def declareFloatTemplate(class_name, name):
-        code = declareVArithTemplate(class_name, 'float', 16)
-        if name in BF16_ARITH:
+    def declareFloatTemplate(class_name, name, min_size=16, max_size=64):
+        code = declareVArithTemplate(class_name, 'float', min_size, max_size)
+        if name in BF16_OPS:
             code += f'template class {class_name}<bfloat16_t>;\n'
+        if name in BF16_INT8_CVTS:
+            code += f'template class {class_name}<ofp8e5m2_t>;\n'
         return code
 
     def declareBf16CvtTemplate(class_name, name):
@@ -788,7 +797,7 @@ def format VectorFloatFormat(code, category, *flags) {{
         VectorFloatMicroConstructor.subst(microiop) + \
         VectorFloatMacroConstructor.subst(iop)
     exec_output = VectorFloatMicroExecute.subst(microiop)
-    if name in BF16_ARITH:
+    if name in BF16_OPS:
         decode_block = VectorFloatOrBf16DecodeBlock.subst(iop)
     else:
         decode_block = VectorFloatDecodeBlock.subst(iop)
@@ -800,7 +809,7 @@ def format VectorFloatCvtFormat(code, category, *flags) {{
         Name,
         'VectorArithMacroInst',
         {'code': code,
-         'declare_varith_template': declareVArithTemplate(Name, 'float', 16)},
+         'declare_varith_template': declareFloatTemplate(Name, name)},
         flags
     )
 
@@ -823,7 +832,7 @@ def format VectorFloatCvtFormat(code, category, *flags) {{
 
     set_vlenb = setVlenb();
 
-    varith_micro_declare = declareVArithTemplate(Name + "Micro", 'float', 16)
+    varith_micro_declare = declareFloatTemplate(Name + "Micro", name)
     microiop = InstObjParams(name + "_micro",
         Name + "Micro",
         'VectorArithMicroInst',
@@ -843,11 +852,14 @@ def format VectorFloatCvtFormat(code, category, *flags) {{
         VectorIntWideningMicroConstructor.subst(microiop) + \
         VectorFloatMacroConstructor.subst(iop)
     exec_output = VectorFloatMicroExecute.subst(microiop)
-    decode_block = VectorFloatDecodeBlock.subst(iop)
+    if name in BF16_OPS:
+        decode_block = VectorFloatOrBf16DecodeBlock.subst(iop)
+    else:
+        decode_block = VectorFloatDecodeBlock.subst(iop)
 }};
 
 def format VectorFloatWideningFormat(code, category, *flags) {{
-    varith_macro_declare = declareVArithTemplate(Name, 'float', 16, 32)
+    varith_macro_declare = declareFloatTemplate(Name, name, 16, 32)
     if "bf16" in name:
         varith_macro_declare = f"template class {Name}<bfloat16_t>;\n"
 
@@ -918,8 +930,8 @@ def format VectorFloatWideningFormat(code, category, *flags) {{
     if "bf16" in name:
         varith_micro_declare = f"template class {Name}Micro<bfloat16_t>;\n"
     else:
-        varith_micro_declare = declareVArithTemplate(
-            Name + "Micro", 'float', 16, 32)
+        varith_micro_declare = declareFloatTemplate(
+            Name + "Micro", name, 16, 32)
     microiop = InstObjParams(name + "_micro",
         Name + "Micro",
         'VectorArithMicroInst',
@@ -941,12 +953,14 @@ def format VectorFloatWideningFormat(code, category, *flags) {{
     exec_output = VectorFloatWideningMicroExecute.subst(microiop)
     if "bf16" in name:
         decode_block = VectorBFloatWideningDecodeBlock.subst(iop)
+    elif name in BF16_OPS:
+        decode_block = VectorFloatOrBf16WideningDecodeBlock.subst(iop)
     else:
         decode_block = VectorFloatWideningDecodeBlock.subst(iop)
 }};
 
 def format VectorFloatWideningCvtFormat(code, category, *flags) {{
-    varith_macro_declare = declareVArithTemplate(Name, 'float', 8, 32)
+    varith_macro_declare = declareFloatTemplate(Name, name, 8, 32)
     if "bf16" in name:
         varith_macro_declare = declareBf16CvtTemplate(Name, name)
 
@@ -981,8 +995,8 @@ def format VectorFloatWideningCvtFormat(code, category, *flags) {{
     if "bf16" in name:
         varith_micro_declare = declareBf16CvtTemplate(Name + "Micro", name)
     else:
-        varith_micro_declare = declareVArithTemplate(
-            Name + "Micro", 'float', 8, 32)
+        varith_micro_declare = declareFloatTemplate(
+            Name + "Micro", name, 8, 32)
     microiop = InstObjParams(name + "_micro",
         Name + "Micro",
         'VectorArithMicroInst',
@@ -1005,13 +1019,15 @@ def format VectorFloatWideningCvtFormat(code, category, *flags) {{
     if "bf16" in name:
         decode_block = \
             VectorBFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
+    elif name in BF16_INT8_CVTS:
+        decode_block = VectorFloatOrBf16Int8CvtDecodeBlock.subst(iop)
     else:
         decode_block = \
             VectorFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
 }};
 
 def format VectorFloatNarrowingCvtFormat(code, category, *flags) {{
-    varith_macro_declare = declareVArithTemplate(Name, 'float', 8, 32)
+    varith_macro_declare = declareFloatTemplate(Name, name, 8, 32)
     if "bf16" in name:
         varith_macro_declare = declareBf16CvtTemplate(Name, name)
 
@@ -1047,8 +1063,8 @@ def format VectorFloatNarrowingCvtFormat(code, category, *flags) {{
     if "bf16" in name:
         varith_micro_declare = declareBf16CvtTemplate(Name + "Micro", name)
     else:
-        varith_micro_declare = declareVArithTemplate(
-            Name + "Micro", 'float', 8, 32)
+        varith_micro_declare = declareFloatTemplate(
+            Name + "Micro", name, 8, 32)
     microiop = InstObjParams(name + "_micro",
         Name + "Micro",
         'VectorArithMicroInst',
@@ -1072,6 +1088,8 @@ def format VectorFloatNarrowingCvtFormat(code, category, *flags) {{
     elif "bf16" in name:
         decode_block = \
             VectorBFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
+    elif name in BF16_INT8_CVTS:
+        decode_block = VectorFloatOrBf16Int8CvtDecodeBlock.subst(iop)
     else:
         decode_block = \
             VectorFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
@@ -1134,7 +1152,7 @@ def format VectorFloatMaskFormat(code, category, *flags) {{
         Name,
         'VectorArithMacroInst',
         {'code': code,
-         'declare_varith_template': declareVArithTemplate(Name, 'float', 16)},
+         'declare_varith_template': declareFloatTemplate(Name, name)},
         flags
     )
     dest_reg_id = "vecRegClass[vtype_regs_per_group(vtype) > 1 ? " \
@@ -1161,7 +1179,7 @@ def format VectorFloatMaskFormat(code, category, *flags) {{
     code = loopWrapper(code)
     code = fflags_wrapper(code)
 
-    varith_micro_declare = declareVArithTemplate(Name + "Micro", 'float', 16)
+    varith_micro_declare = declareFloatTemplate(Name + "Micro", name)
     microiop = InstObjParams(name + "_micro",
         Name + "Micro",
         'VectorArithMicroInst',
@@ -1180,7 +1198,7 @@ def format VectorFloatMaskFormat(code, category, *flags) {{
         VectorFloatMaskMicroConstructor.subst(microiop) + \
         VectorFloatMaskMacroConstructor.subst(iop)
     exec_output = VectorFloatMaskMicroExecute.subst(microiop)
-    decode_block = VectorFloatDecodeBlock.subst(iop)
+    decode_block = VectorFloatOrBf16DecodeBlock.subst(iop)
 }};
 
 def format VMvWholeFormat(code, category, *flags) {{

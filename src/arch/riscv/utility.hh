@@ -44,8 +44,10 @@
 #ifndef __ARCH_RISCV_UTILITY_HH__
 #define __ARCH_RISCV_UTILITY_HH__
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -500,7 +502,10 @@ frecip7(FloatType a)
 template<typename FloatType> FloatType
 fclassify(FloatType a)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    // of the f32 with the same bits on top: bf16_to_f32 quiets a NaN
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16(f32_classify(f32((uint32_t)a.v << 16)));
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32(f32_classify(a));
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64(f64_classify(a));
@@ -524,7 +529,9 @@ fsgnj(FloatType a, FloatType b, bool n, bool x)
 template<typename FloatType> bool
 fle(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return f32_le(bf16_to_f32(a), bf16_to_f32(b));
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_le(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_le(a, b);
@@ -536,7 +543,9 @@ fle(FloatType a, FloatType b)
 template<typename FloatType> bool
 feq(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return f32_eq(bf16_to_f32(a), bf16_to_f32(b));
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_eq(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_eq(a, b);
@@ -548,7 +557,9 @@ feq(FloatType a, FloatType b)
 template<typename FloatType> bool
 flt(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return f32_lt(bf16_to_f32(a), bf16_to_f32(b));
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_lt(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_lt(a, b);
@@ -619,13 +630,32 @@ f_to_wui(FloatType a, uint_fast8_t mode)
     GEM5_UNREACHABLE;
 }
 
+/* bf16 to an 8-bit integer; one out of range, or a NaN, is invalid and gives
+   the nearest, or the largest. */
+template<typename IntType, typename Int32Type>
+IntType
+bf16_to_int8(Int32Type (*to_int32)(float32_t, uint_fast8_t, bool),
+             bfloat16_t a, uint_fast8_t mode)
+{
+    const auto flags = softfloat_exceptionFlags;
+    const Int32Type i = to_int32(bf16_to_f32(a), mode, true);
+    const Int32Type r = std::clamp<Int32Type>(
+        i, std::numeric_limits<IntType>::min(),
+        std::numeric_limits<IntType>::max());
+    if (r != i)
+        softfloat_exceptionFlags = flags | softfloat_flag_invalid;
+    return r;
+}
+
 template<
     typename IntType,
     typename FloatType = typename double_widthf<IntType>::type
 > IntType
 f_to_nui(FloatType a, uint_fast8_t mode)
 {
-    if constexpr(std::is_same_v<float64_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16_to_int8<uint8_t>(f32_to_ui32, a, mode);
+    else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_to_ui32(a, mode, true);
     else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_to_ui16(a, mode, true);
@@ -665,7 +695,9 @@ template<
 > IntType
 f_to_ni(FloatType a, uint_fast8_t mode)
 {
-    if constexpr(std::is_same_v<float64_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return (uint8_t)bf16_to_int8<int8_t>(f32_to_i32, a, mode);
+    else if constexpr(std::is_same_v<float64_t, FloatType>)
         return (uint32_t)f64_to_i32(a, mode, true);
     else if constexpr(std::is_same_v<float32_t, FloatType>)
         return (uint16_t)f32_to_i16(a, mode, true);
@@ -693,7 +725,9 @@ template<
 > FloatType
 ui_to_wf(IntType a)
 {
-    if constexpr(std::is_same_v<float64_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return f32_to_bf16(ui32_to_f32(a));
+    else if constexpr(std::is_same_v<float64_t, FloatType>)
         return ui32_to_f64(a);
     else if constexpr(std::is_same_v<float32_t, FloatType>)
         return ui32_to_f32(a);
@@ -734,7 +768,9 @@ template<
 > FloatType
 i_to_wf(IntType a)
 {
-    if constexpr(std::is_same_v<float64_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return f32_to_bf16(i32_to_f32((int8_t)a));
+    else if constexpr(std::is_same_v<float64_t, FloatType>)
         return i32_to_f64((int32_t)a);
     else if constexpr(std::is_same_v<float32_t, FloatType>)
         return i32_to_f32((int16_t)a);

@@ -4095,11 +4095,11 @@ decode QUADRANT default Unknown::unknown() {
                                 softfloat_roundingMode);
                         }}, OPFVV, SimdFloatCvtOp);
                         0x0a: vfwcvt_f_xu_v({{
-                            auto fd = ui_to_wf<vu>(Vs2_vu[i + offset]);
+                            auto fd = ui_to_wf<vu, ewt>(Vs2_vu[i + offset]);
                             Vd_vwu[i] = fd.v;
                         }}, OPFVV, SimdFloatCvtOp);
                         0x0b: vfwcvt_f_x_v({{
-                            auto fd = i_to_wf<vu>(Vs2_vu[i + offset]);
+                            auto fd = i_to_wf<vu, ewt>(Vs2_vu[i + offset]);
                             Vd_vwu[i] = fd.v;
                         }}, OPFVV, SimdFloatCvtOp);
                         0x0c: vfwcvt_f_f_v({{
