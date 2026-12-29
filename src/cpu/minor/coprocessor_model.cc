@@ -2,6 +2,7 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <string>
@@ -152,6 +153,8 @@ CoprocessorModel::load(const std::string &path)
 CoprocessorModel::CoprocessorModel(const std::string &path,
     const std::vector<std::string> &keys,
     const std::vector<std::string> &values,
+    const std::vector<std::string> &slot_insns,
+    const std::vector<unsigned int> &slots_per_register,
     statistics::Group *parent) :
     descriptor(load(path))
 {
@@ -174,6 +177,19 @@ CoprocessorModel::CoprocessorModel(const std::string &path,
     self = descriptor->create(&params, error, sizeof(error));
     if (!self)
         fatal("%s: %s: %s", path, descriptor->name, error);
+
+    fatal_if(slot_insns.size() != slots_per_register.size(),
+        "coprocessorSlotInsns and coprocessorSlotsPerRegister differ in"
+        " length");
+    for (size_t i = 0; i < slot_insns.size(); i++) {
+        const cp_encoding *end =
+            descriptor->encodings + descriptor->num_encodings;
+        const cp_encoding *insn = std::find_if(descriptor->encodings, end,
+            [&](const cp_encoding &e) { return slot_insns[i] == e.name; });
+        fatal_if(insn == end, "%s: coprocessorSlotInsns names %s, which is no"
+            " instruction of %s", path, slot_insns[i], descriptor->name);
+        slots[insn] = slots_per_register[i];
+    }
 
     if (!descriptor->num_stats)
         return;

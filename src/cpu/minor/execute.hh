@@ -287,6 +287,12 @@ class Execute : public Named
     /** The model instance that owns these instruction bits, or nullptr */
     CoprocessorModel *vcixOwner(uint32_t bits);
 
+    /** Take what is free this cycle of the slots a Coprocessor instruction
+     *  needs of other functional units, each counted as an issued inst but
+     *  the last, which its own issue counts.  True once it has them all */
+    bool vcixTakeSlots(const MinorDynInstPtr &inst, const cp_insn &vcix,
+        unsigned int fu_index, unsigned int &num_insts_issued);
+
     /** Tick every model instance, before the cycle's commit and issue */
     void vcixTick();
 
@@ -411,7 +417,8 @@ class Execute : public Named
     } issueStats;
 
     /** Per unit named by the FUs' unit parameter, as the group 'units': the
-     *  cycles in which at least one of its FUs holds an instruction */
+     *  cycles in which at least one of its FUs holds an instruction or gave
+     *  its slot to a Coprocessor instruction */
     class UnitStats : public statistics::Group
     {
       public:

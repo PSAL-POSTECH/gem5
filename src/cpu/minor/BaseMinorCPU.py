@@ -154,6 +154,21 @@ class MinorFU(SimObject):
         "instructions this unit may have in flight; at that many, none is"
         " issued to it and its model is not asked",
     )
+    coprocessorSlotInsns = VectorParam.String(
+        [],
+        "names of the model's instructions that take slots of the CPU's own"
+        " functional units",
+    )
+    coprocessorSlotsPerRegister = VectorParam.Unsigned(
+        [],
+        "the slots each instruction in coprocessorSlotInsns takes for every"
+        " register its vl writes or, if it writes none, of its register group",
+    )
+    coprocessorSlotOpClass = Param.OpClass(
+        "SimdFloatCvt",
+        "the functional units that run this class give the slots, one a cycle"
+        " each, as they do to a micro-op",
+    )
     vcixReadyWarnCycles = Param.Unsigned(
         1000000,
         "cycles after which an instruction whose model has not said its"

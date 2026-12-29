@@ -187,6 +187,12 @@ class MinorFU : public SimObject
     /** The most instructions the unit has in flight for its model */
     unsigned int coprocessorMaxInFlight;
 
+    /** The model's instructions that take slots of the FUs that run
+     *  coprocessorSlotOpClass, and how many for each register */
+    std::vector<std::string> coprocessorSlotInsns;
+    std::vector<unsigned int> coprocessorSlotsPerRegister;
+    OpClass coprocessorSlotOpClass;
+
     /** Cycles an instruction waits for its model's ready before a warning */
     unsigned int vcixReadyWarnCycles;
 
@@ -203,6 +209,9 @@ class MinorFU : public SimObject
         coprocessorConfigKeys(params.coprocessorConfigKeys),
         coprocessorConfigValues(params.coprocessorConfigValues),
         coprocessorMaxInFlight(params.coprocessorMaxInFlight),
+        coprocessorSlotInsns(params.coprocessorSlotInsns),
+        coprocessorSlotsPerRegister(params.coprocessorSlotsPerRegister),
+        coprocessorSlotOpClass(params.coprocessorSlotOpClass),
         vcixReadyWarnCycles(params.vcixReadyWarnCycles)
     { }
 };
@@ -284,6 +293,9 @@ class FUPipeline : public FUPipelineBase, public FuncUnit
 
     /** Can an instruction be inserted now? */
     bool canInsert() const;
+
+    /** Give this cycle's insertion to an instruction that runs elsewhere */
+    void takeSlot();
 
     /** Find the extra timing information for this instruction.  Returns
      *  NULL if no decode info. is found */

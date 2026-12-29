@@ -155,6 +155,12 @@ FUPipeline::canInsert() const
 }
 
 void
+FUPipeline::takeSlot()
+{
+    nextInsertCycle = timeSource.curCycle() + description.issueLat;
+}
+
+void
 FUPipeline::advance()
 {
     bool was_stalled = stalled;
