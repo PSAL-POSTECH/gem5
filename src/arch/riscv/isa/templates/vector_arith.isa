@@ -728,7 +728,27 @@ Fault
 def template VectorFloatDecodeBlock {{
 
 switch(machInst.vtype8.vsew) {
-case 0b001: return new %(class_name)s<float16_t>(machInst, elen, vlen);
+case 0b001:
+    if (machInst.altfmt)
+        return new VectorIllegalInst("%(mnemonic)s", machInst,
+                                     "%(mnemonic)s has no bf16 form");
+    return new %(class_name)s<float16_t>(machInst, elen, vlen);
+case 0b010: return new %(class_name)s<float32_t>(machInst, elen, vlen);
+case 0b011: return new %(class_name)s<float64_t>(machInst, elen, vlen);
+default: GEM5_UNREACHABLE;
+}
+
+}};
+
+// The operations of Zvfbfa that are here (BF16_OPS): at SEW=16, vtype.altfmt
+// picks bf16. The other float operations refuse altfmt.
+def template VectorFloatOrBf16DecodeBlock {{
+
+switch(machInst.vtype8.vsew) {
+case 0b001:
+    if (machInst.altfmt)
+        return new %(class_name)s<bfloat16_t>(machInst, elen, vlen);
+    return new %(class_name)s<float16_t>(machInst, elen, vlen);
 case 0b010: return new %(class_name)s<float32_t>(machInst, elen, vlen);
 case 0b011: return new %(class_name)s<float64_t>(machInst, elen, vlen);
 default: GEM5_UNREACHABLE;
@@ -872,7 +892,11 @@ Fault
 def template VectorFloatWideningDecodeBlock {{
 
 switch(machInst.vtype8.vsew) {
-case 0b001: return new %(class_name)s<float16_t>(machInst, elen, vlen);
+case 0b001:
+    if (machInst.altfmt)
+        return new VectorIllegalInst("%(mnemonic)s", machInst,
+                                     "%(mnemonic)s has no bf16 form");
+    return new %(class_name)s<float16_t>(machInst, elen, vlen);
 case 0b010: return new %(class_name)s<float32_t>(machInst, elen, vlen);
 default: GEM5_UNREACHABLE;
 }
@@ -880,11 +904,51 @@ default: GEM5_UNREACHABLE;
 }};
 
 
+def template VectorFloatOrBf16WideningDecodeBlock {{
+
+switch(machInst.vtype8.vsew) {
+case 0b001:
+    if (machInst.altfmt)
+        return new %(class_name)s<bfloat16_t>(machInst, elen, vlen);
+    return new %(class_name)s<float16_t>(machInst, elen, vlen);
+case 0b010: return new %(class_name)s<float32_t>(machInst, elen, vlen);
+default: GEM5_UNREACHABLE;
+}
+
+}};
+
+// BF16_INT8_CVTS: at SEW=8, vtype.altfmt picks bf16 for the wide side.
+def template VectorFloatOrBf16Int8CvtDecodeBlock {{
+
+switch(machInst.vtype8.vsew) {
+case 0b000:
+    if (machInst.altfmt)
+        return new %(class_name)s<ofp8e5m2_t>(machInst, elen, vlen);
+    return new %(class_name)s<float8_t>(machInst, elen, vlen);
+case 0b001:
+    if (machInst.altfmt)
+        return new VectorIllegalInst("%(mnemonic)s", machInst,
+                                     "%(mnemonic)s has no bf16 form");
+    return new %(class_name)s<float16_t>(machInst, elen, vlen);
+case 0b010: return new %(class_name)s<float32_t>(machInst, elen, vlen);
+default: GEM5_UNREACHABLE;
+}
+
+}};
+
 def template VectorFloatWideningAndNarrowingCvtDecodeBlock {{
 
 switch(machInst.vtype8.vsew) {
-case 0b000: return new %(class_name)s<float8_t>(machInst, elen, vlen);
-case 0b001: return new %(class_name)s<float16_t>(machInst, elen, vlen);
+case 0b000:
+    if (machInst.altfmt)
+        return new VectorIllegalInst("%(mnemonic)s", machInst,
+                                     "%(mnemonic)s has no bf16 form");
+    return new %(class_name)s<float8_t>(machInst, elen, vlen);
+case 0b001:
+    if (machInst.altfmt)
+        return new VectorIllegalInst("%(mnemonic)s", machInst,
+                                     "%(mnemonic)s has no bf16 form");
+    return new %(class_name)s<float16_t>(machInst, elen, vlen);
 case 0b010: return new %(class_name)s<float32_t>(machInst, elen, vlen);
 default: GEM5_UNREACHABLE;
 }
@@ -1827,7 +1891,11 @@ Fault
 def template VectorFloatNonSplitDecodeBlock {{
 
 switch(machInst.vtype8.vsew) {
-case 0b001: return new %(class_name)s<float16_t>(machInst, elen, vlen);
+case 0b001:
+    if (machInst.altfmt)
+        return new VectorIllegalInst("%(mnemonic)s", machInst,
+                                     "%(mnemonic)s has no bf16 form");
+    return new %(class_name)s<float16_t>(machInst, elen, vlen);
 case 0b010: return new %(class_name)s<float32_t>(machInst, elen, vlen);
 case 0b011: return new %(class_name)s<float64_t>(machInst, elen, vlen);
 default: GEM5_UNREACHABLE;

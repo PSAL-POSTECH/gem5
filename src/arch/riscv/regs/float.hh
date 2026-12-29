@@ -198,28 +198,24 @@ f32_to_bf16(float32_t a)
 
     const uint32_t discarded = ui & 0xffff;
     uint16_t result = bits(ui, 31, 16);
-    bool increment = false;
-
-    switch (softfloat_roundingMode) {
-        case softfloat_round_near_even:
-            increment =
-                discarded > 0x8000 || (discarded == 0x8000 && (result & 1));
-            break;
-        case softfloat_round_minMag:
-            increment = false;
-            break;
-        case softfloat_round_min:
-            increment = sign && discarded != 0;
-            break;
-        case softfloat_round_max:
-            increment = !sign && discarded != 0;
-            break;
-        case softfloat_round_near_maxMag:
-            increment = discarded >= 0x8000;
-            break;
-        default:
-            GEM5_UNREACHABLE;
-    }
+    // whether 16 discarded bits round what is above them away from zero
+    const auto increments = [sign](uint32_t discarded, bool odd) {
+        switch (softfloat_roundingMode) {
+            case softfloat_round_near_even:
+                return discarded > 0x8000 || (discarded == 0x8000 && odd);
+            case softfloat_round_minMag:
+                return false;
+            case softfloat_round_min:
+                return sign && discarded != 0;
+            case softfloat_round_max:
+                return !sign && discarded != 0;
+            case softfloat_round_near_maxMag:
+                return discarded >= 0x8000;
+            default:
+                GEM5_UNREACHABLE;
+        }
+    };
+    const bool increment = increments(discarded, result & 1);
 
     if (discarded != 0) {
         softfloat_exceptionFlags |= softfloat_flag_inexact;
@@ -235,8 +231,12 @@ f32_to_bf16(float32_t a)
             softfloat_flag_overflow | softfloat_flag_inexact;
     }
 
-    const bool underflow = discarded != 0 && bits(result, 14, 7) == 0;
-    if (underflow) {
+    // Tiny after rounding, as if the exponent had no lower bound: a subnormal,
+    // but for one that rounds to the smallest normal at a normal's precision,
+    // a bit more than it has.
+    const bool tiny = exp == 0 &&
+        !(bits(ui, 22, 15) == 0xff && increments((ui << 1) & 0xffff, true));
+    if (discarded != 0 && tiny) {
         softfloat_exceptionFlags |= softfloat_flag_underflow;
     }
 

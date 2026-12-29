@@ -166,7 +166,7 @@ def template VConfExecute {{
                 !(vflmul >= 0.125 && vflmul <= 8) ||
                     (float)sew > std::min(vflmul, 1.0f) * (float)elen ||
                     bits(reqVtype, 62, 9) != 0 ||
-                    (newVtype.altfmt && sew != 8);
+                    (newVtype.altfmt && sew != 8 && sew != 16);
             if (newVill) {
                 newVtype = 0;
                 newVtype.vill = 1;
