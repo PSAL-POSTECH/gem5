@@ -178,6 +178,17 @@ let {{
             code += f'template class {class_name}<{type_name}{size}_t>;\n'
         return code
 
+    # The part of Zvfbfa that is here: bf16 at SEW=16 with vtype.altfmt.
+    BF16_ARITH = [f'vf{op}_{form}'
+                  for op in ('add', 'sub', 'mul', 'min', 'max')
+                  for form in ('vv', 'vf')]
+
+    def declareFloatTemplate(class_name, name):
+        code = declareVArithTemplate(class_name, 'float', 16)
+        if name in BF16_ARITH:
+            code += f'template class {class_name}<bfloat16_t>;\n'
+        return code
+
     def declareBf16CvtTemplate(class_name, name):
         types = ['ofp8e4m3_t', 'ofp8e5m2_t']
         if '_sat_' not in name:
@@ -710,7 +721,7 @@ def format VectorFloatFormat(code, category, *flags) {{
         Name,
         'VectorArithMacroInst',
         {'code': code,
-         'declare_varith_template': declareVArithTemplate(Name, 'float', 16)},
+         'declare_varith_template': declareFloatTemplate(Name, name)},
         flags
     )
     inst_name, inst_suffix = name.split("_", maxsplit=1)
@@ -757,7 +768,7 @@ def format VectorFloatFormat(code, category, *flags) {{
 
     set_vlenb = setVlenb();
 
-    varith_micro_declare = declareVArithTemplate(Name + "Micro", 'float', 16)
+    varith_micro_declare = declareFloatTemplate(Name + "Micro", name)
     microiop = InstObjParams(name + "_micro",
         Name + "Micro",
         'VectorArithMicroInst',
@@ -777,7 +788,10 @@ def format VectorFloatFormat(code, category, *flags) {{
         VectorFloatMicroConstructor.subst(microiop) + \
         VectorFloatMacroConstructor.subst(iop)
     exec_output = VectorFloatMicroExecute.subst(microiop)
-    decode_block = VectorFloatDecodeBlock.subst(iop)
+    if name in BF16_ARITH:
+        decode_block = VectorFloatOrBf16DecodeBlock.subst(iop)
+    else:
+        decode_block = VectorFloatDecodeBlock.subst(iop)
 }};
 
 def format VectorFloatCvtFormat(code, category, *flags) {{

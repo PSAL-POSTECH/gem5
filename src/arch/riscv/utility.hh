@@ -363,10 +363,28 @@ ftype_freg(freg_t a) -> FloatType
     GEM5_UNREACHABLE;
 }
 
+/* bf16 arithmetic: in f32 rounded to odd, so that the rounding to bf16 is
+   the only one. A zero is exact, and the sign of a sum that is one is the
+   rounding mode's. */
+inline bfloat16_t
+bf16_op(float32_t (*op)(float32_t, float32_t), bfloat16_t a, bfloat16_t b)
+{
+    const auto rounding = softfloat_roundingMode;
+    const float32_t x = bf16_to_f32(a), y = bf16_to_f32(b);
+    softfloat_roundingMode = softfloat_round_odd;
+    float32_t r = op(x, y);
+    softfloat_roundingMode = rounding;
+    if ((r.v << 1) == 0)
+        r = op(x, y);
+    return f32_to_bf16(r);
+}
+
 template<typename FloatType> FloatType
 fadd(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16_op(f32_add, a, b);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_add(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_add(a, b);
@@ -378,7 +396,9 @@ fadd(FloatType a, FloatType b)
 template<typename FloatType> FloatType
 fsub(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16_op(f32_sub, a, b);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_sub(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_sub(a, b);
@@ -390,7 +410,9 @@ fsub(FloatType a, FloatType b)
 template<typename FloatType> FloatType
 fmin(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16_op(f32_min, a, b);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_min(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_min(a, b);
@@ -402,7 +424,9 @@ fmin(FloatType a, FloatType b)
 template<typename FloatType> FloatType
 fmax(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16_op(f32_max, a, b);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_max(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_max(a, b);
@@ -426,7 +450,9 @@ fdiv(FloatType a, FloatType b)
 template<typename FloatType> FloatType
 fmul(FloatType a, FloatType b)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16_op(f32_mul, a, b);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_mul(a, b);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_mul(a, b);
