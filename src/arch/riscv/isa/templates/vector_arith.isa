@@ -2798,7 +2798,7 @@ template<typename ElemType>
                 microop = new %(class_name)sMicro<ElemType>(
                     _machInst, micro_vl, micro_idx++, i, vs2Idx, vs3Idx, _elen,
                     _vlen, false, lastUopForVd,
-                    i == (num_microops - 1) || micro_vl < micro_vlmax);
+                    tmp_vl <= micro_vlmax);
                 microop->setDelayedCommit();
                 this->microops.push_back(microop);
                 break;
