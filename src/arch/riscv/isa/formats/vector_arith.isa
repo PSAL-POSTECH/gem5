@@ -178,11 +178,18 @@ let {{
             code += f'template class {class_name}<{type_name}{size}_t>;\n'
         return code
 
-    # The part of Zvfbfa that is here takes bf16 with vtype.altfmt: at SEW=16,
+    # Zvfbfa: these take bf16 with vtype.altfmt, at SEW=16
     BF16_OPS = [f'{op}_{form}' for ops, forms in (
-        ('vfadd vfsub vfmul vfmin vfmax', 'vv vf'),
+        ('vfadd vfsub vfmul vfmin vfmax vfsgnj vfsgnjn vfsgnjx', 'vv vf'),
+        ('vfmacc vfnmacc vfmsac vfnmsac', 'vv vf'),
+        ('vfmadd vfnmadd vfmsub vfnmsub', 'vv vf'),
         ('vmfeq vmfne vmflt vmfle', 'vv vf'), ('vmfgt vmfge', 'vf'),
-        ('vfwadd vfwsub', 'vv vf wv wf'), ('vfclass', 'v'))
+        ('vfrsub vfslide1up vfslide1down', 'vf'),
+        ('vfmv', 'v_f s_f f_s'), ('vfmerge', 'vfm'),
+        ('vfclass vfrsqrt7 vfrec7', 'v'),
+        ('vfwadd vfwsub', 'vv vf wv wf'),
+        ('vfwmul vfwmacc vfwnmacc vfwmsac vfwnmsac', 'vv vf'),
+        ('vfwcvt', 'f_f_v'), ('vfncvt', 'f_f_w rod_f_f_w'))
         for op in ops.split() for form in forms.split()]
     # and at SEW=8, to and from integers. Their ElemType is then ofp8e5m2_t,
     # the 8-bit element whose double width is bf16.
@@ -1021,9 +1028,10 @@ def format VectorFloatWideningCvtFormat(code, category, *flags) {{
             VectorBFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
     elif name in BF16_INT8_CVTS:
         decode_block = VectorFloatOrBf16Int8CvtDecodeBlock.subst(iop)
+    elif name in BF16_OPS:
+        decode_block = VectorFloatOrBf16WideningDecodeBlock.subst(iop)
     else:
-        decode_block = \
-            VectorFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
+        decode_block = VectorFloatWideningDecodeBlock.subst(iop)
 }};
 
 def format VectorFloatNarrowingCvtFormat(code, category, *flags) {{
@@ -1090,9 +1098,10 @@ def format VectorFloatNarrowingCvtFormat(code, category, *flags) {{
             VectorBFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
     elif name in BF16_INT8_CVTS:
         decode_block = VectorFloatOrBf16Int8CvtDecodeBlock.subst(iop)
+    elif name in BF16_OPS:
+        decode_block = VectorFloatOrBf16WideningDecodeBlock.subst(iop)
     else:
-        decode_block = \
-            VectorFloatWideningAndNarrowingCvtDecodeBlock.subst(iop)
+        decode_block = VectorFloatWideningDecodeBlock.subst(iop)
 }};
 
 def format VectorFloatQuadNarrowingCvtFormat(code, category, *flags) {{
@@ -1336,7 +1345,7 @@ def format VectorNonSplitFormat(code, category, *flags) {{
         set_src_reg_idx += setSrcWrapper("vecRegClass[VD]")
 
     if inst_name == "vfmv" :
-        varith_template = declareVArithTemplate(Name, 'float', 16)
+        varith_template = declareFloatTemplate(Name, name)
         iop = InstObjParams(name,
             Name,
             'VectorNonSplitInst',
@@ -1350,7 +1359,7 @@ def format VectorNonSplitFormat(code, category, *flags) {{
         header_output = VectorNonSplitDeclare.subst(iop)
         decoder_output = VectorNonSplitConstructor.subst(iop)
         exec_output = VectorFloatNonSplitExecute.subst(iop)
-        decode_block = VectorFloatNonSplitDecodeBlock.subst(iop)
+        decode_block = VectorFloatOrBf16DecodeBlock.subst(iop)
     elif inst_name == "vmv" :
         iop = InstObjParams(name,
             Name,
@@ -1679,8 +1688,8 @@ def VectorSlideBase(name, Name, category, code, flags, macro_construtor,
 
     if decode_template is VectorIntDecodeBlock:
         varith_macro_declare = declareVArithTemplate(Name)
-    elif decode_template is VectorFloatDecodeBlock:
-        varith_macro_declare = declareVArithTemplate(Name, 'float', 16)
+    elif decode_template is VectorFloatOrBf16DecodeBlock:
+        varith_macro_declare = declareFloatTemplate(Name, name)
 
     iop = InstObjParams(
         name,
@@ -1731,9 +1740,8 @@ def VectorSlideBase(name, Name, category, code, flags, macro_construtor,
 
     if decode_template is VectorIntDecodeBlock:
         varith_micro_declare = declareVArithTemplate(Name + "Micro")
-    elif decode_template is VectorFloatDecodeBlock:
-        varith_micro_declare = declareVArithTemplate(
-            Name + "Micro", 'float', 16)
+    elif decode_template is VectorFloatOrBf16DecodeBlock:
+        varith_micro_declare = declareFloatTemplate(Name + "Micro", name)
 
     microiop = InstObjParams(name + "_micro",
         Name + "Micro",
@@ -1820,7 +1828,7 @@ def format VectorFloatSlideUpFormat(code, category, *flags) {{
         VectorSlideBase(name, Name, category, code,
             flags,
             macro_construtor = VectorSlideUpImmediateMacroConstructor,
-            decode_template = VectorFloatDecodeBlock,
+            decode_template = VectorFloatOrBf16DecodeBlock,
             micro_execute_template = VectorFloatSlideMicroExecute,
             offset_code = 'int offset = 1')
 }};
@@ -1830,7 +1838,7 @@ def format VectorFloatSlideDownFormat(code, category, *flags) {{
         VectorSlideBase(name, Name, category, code,
             flags,
             macro_construtor = VectorSlideDownImmediateMacroConstructor,
-            decode_template = VectorFloatDecodeBlock,
+            decode_template = VectorFloatOrBf16DecodeBlock,
             micro_execute_template = VectorFloatSlideMicroExecute,
             offset_code = 'int offset = 1')
 }};
