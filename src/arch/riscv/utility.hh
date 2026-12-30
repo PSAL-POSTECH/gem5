@@ -366,19 +366,30 @@ ftype_freg(freg_t a) -> FloatType
 }
 
 /* bf16 arithmetic: in f32 rounded to odd, so that the rounding to bf16 is
-   the only one. A zero is exact, and the sign of a sum that is one is the
-   rounding mode's. */
-inline bfloat16_t
-bf16_op(float32_t (*op)(float32_t, float32_t), bfloat16_t a, bfloat16_t b)
+   the only one. It is that one that finds an underflow: a sum a little below
+   the smallest normal can round to it, and is then not tiny. A zero is exact,
+   and the sign of a sum that is one is the rounding mode's. */
+template<typename Op, typename... Bf16> bfloat16_t
+bf16_op(Op op, Bf16... args)
 {
     const auto rounding = softfloat_roundingMode;
-    const float32_t x = bf16_to_f32(a), y = bf16_to_f32(b);
+    const auto underflow = softfloat_exceptionFlags & softfloat_flag_underflow;
     softfloat_roundingMode = softfloat_round_odd;
-    float32_t r = op(x, y);
+    float32_t r = op(bf16_to_f32(args)...);
     softfloat_roundingMode = rounding;
+    softfloat_exceptionFlags &= ~softfloat_flag_underflow;
+    softfloat_exceptionFlags |= underflow;
     if ((r.v << 1) == 0)
-        r = op(x, y);
+        r = op(bf16_to_f32(args)...);
     return f32_to_bf16(r);
+}
+
+/* The f32 with the bits of a bf16 on top, a NaN's too: bf16_to_f32 quiets
+   one. */
+inline float32_t
+bf16_bits_to_f32(bfloat16_t a)
+{
+    return f32((uint32_t)a.v << 16);
 }
 
 template<typename FloatType> FloatType
@@ -475,10 +486,15 @@ fsqrt(FloatType a)
     GEM5_UNREACHABLE;
 }
 
+/* The 7-bit estimates of a bf16 are the upper half of the f32's: the same
+   exponents and the same bits into the table. The lower half has only what a
+   subnormal vfrec7 shifts out, which bf16 drops without a flag. */
 template<typename FloatType> FloatType
 frsqrte7(FloatType a)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16(f32_rsqrte7(bf16_bits_to_f32(a)).v >> 16);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_rsqrte7(a);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_rsqrte7(a);
@@ -490,7 +506,9 @@ frsqrte7(FloatType a)
 template<typename FloatType> FloatType
 frecip7(FloatType a)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16(f32_recip7(bf16_bits_to_f32(a)).v >> 16);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_recip7(a);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_recip7(a);
@@ -502,9 +520,8 @@ frecip7(FloatType a)
 template<typename FloatType> FloatType
 fclassify(FloatType a)
 {
-    // of the f32 with the same bits on top: bf16_to_f32 quiets a NaN
     if constexpr (std::is_same_v<bfloat16_t, FloatType>)
-        return bf16(f32_classify(f32((uint32_t)a.v << 16)));
+        return bf16(f32_classify(bf16_bits_to_f32(a)));
     else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32(f32_classify(a));
     else if constexpr(std::is_same_v<float64_t, FloatType>)
@@ -517,7 +534,9 @@ fclassify(FloatType a)
 template<typename FloatType> FloatType
 fsgnj(FloatType a, FloatType b, bool n, bool x)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16(fsgnj16(f16(a.v), f16(b.v), n, x).v);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return fsgnj32(a, b, n, x);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return fsgnj64(a, b, n, x);
@@ -571,7 +590,9 @@ flt(FloatType a, FloatType b)
 template<typename FloatType> FloatType
 fmadd(FloatType a, FloatType b, FloatType c)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16_op(f32_mulAdd, a, b, c);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32_mulAdd(a, b, c);
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64_mulAdd(a, b, c);
@@ -583,7 +604,9 @@ fmadd(FloatType a, FloatType b, FloatType c)
 template<typename FloatType> FloatType
 fneg(FloatType a)
 {
-    if constexpr(std::is_same_v<float32_t, FloatType>)
+    if constexpr (std::is_same_v<bfloat16_t, FloatType>)
+        return bf16(a.v ^ BF16_SIGN);
+    else if constexpr(std::is_same_v<float32_t, FloatType>)
         return f32(a.v ^ uint32_t(mask(31, 31)));
     else if constexpr(std::is_same_v<float64_t, FloatType>)
         return f64(a.v ^ mask(63, 63));

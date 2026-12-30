@@ -204,6 +204,7 @@ f32_to_bf16(float32_t a)
             case softfloat_round_near_even:
                 return discarded > 0x8000 || (discarded == 0x8000 && odd);
             case softfloat_round_minMag:
+            case softfloat_round_odd:
                 return false;
             case softfloat_round_min:
                 return sign && discarded != 0;
@@ -219,6 +220,8 @@ f32_to_bf16(float32_t a)
 
     if (discarded != 0) {
         softfloat_exceptionFlags |= softfloat_flag_inexact;
+        if (softfloat_roundingMode == softfloat_round_odd)
+            result |= 1;
     }
 
     if (increment) {
