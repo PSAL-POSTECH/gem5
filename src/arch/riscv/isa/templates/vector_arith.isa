@@ -1005,7 +1005,8 @@ def template VectorOFP8QuadNarrowingCvtDecodeBlock {{
         illegal = "%(mnemonic)s requires LMUL<=2";
     else if (machInst.vs2 % vs2_regs != 0 || machInst.vd % vd_regs != 0)
         illegal = "Unaligned register group in quad-narrowing op";
-    else if (!machInst.vm && machInst.vd == machInst.vmask)
+    else if (!machInst.vm && machInst.vmask >= machInst.vd &&
+             machInst.vmask < machInst.vd + vd_regs)
         illegal = "Masked quad-narrowing op writes its mask";
     else if (machInst.vd != machInst.vs2 &&
              machInst.vd < machInst.vs2 + vs2_regs &&
