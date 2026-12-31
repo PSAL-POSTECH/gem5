@@ -55,6 +55,8 @@ class RiscvTimingSimpleCPU(BaseTimingSimpleCPU, RiscvCPU):
 
 class RiscvO3CPU(BaseO3CPU, RiscvCPU):
     mmu = RiscvMMU()
+    # 264 architectural ones, and as many to rename as 40 left of 256
+    numPhysVecRegs = 480
 
 
 class RiscvMinorCPU(BaseMinorCPU, RiscvCPU):

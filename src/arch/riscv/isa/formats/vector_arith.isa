@@ -43,12 +43,13 @@ let {{
             + "}\n"
     def setSrcVm():
         return "if (!this->vm)\n" + \
-               "    setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);"
+               "    setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]);"
     def setSrcVmOrTmp0():
         return "if (!this->vm){\n" + \
-               "(_machInst.vd == 0) ? " + \
+               "(_machInst.vd == _machInst.vmask) ? " + \
                "setSrcRegIdx(_numSrcRegs++,vecRegClass[VecMemInternalReg0]):"+\
-               "setSrcRegIdx(_numSrcRegs++,vecRegClass[0]);\n" + \
+               "setSrcRegIdx(_numSrcRegs++,\n" + \
+               "             vecRegClass[_machInst.vmask]);\n" + \
                "}\n"
     def vmDeclAndReadData():
         return '''

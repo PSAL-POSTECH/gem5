@@ -54,8 +54,9 @@ void Decoder::reset()
     InstDecoder::reset();
     aligned = true;
     mid = false;
+    wide = 0;
     machInst = 0;
-    emi = 0;
+    emi = ExtMachInst();
     jvtEntry = 0;
     squashed = true;
 }
@@ -98,11 +99,17 @@ Decoder::moreBytes(const PCStateBase &pc, Addr fetchPC)
         if (compressed(inst))
             emi.instBits = bits(inst, mid_bit, 0);
         outOfBytes = !compressed(emi);
-        instDone = true;
+        instDone = !takeWideningWord();
     } else {
         if (mid) {
             assert(bits(emi.instBits, max_bit, mid_bit + 1) == 0);
             replaceBits(emi.instBits, max_bit, mid_bit + 1, inst);
+            if (takeWideningWord()) {
+                /* The upper half begins the instruction it widens */
+                emi.instBits = bits(inst, max_bit, mid_bit + 1);
+                outOfBytes = true;
+                return;
+            }
             mid = false;
             outOfBytes = false;
             instDone = true;
@@ -115,20 +122,29 @@ Decoder::moreBytes(const PCStateBase &pc, Addr fetchPC)
     }
 }
 
+bool
+Decoder::takeWideningWord()
+{
+    if (wide || !ExtMachInst::isWide(emi.instBits))
+        return false;
+    wide = emi.instBits;
+    return true;
+}
+
 StaticInstPtr
 Decoder::decode(ExtMachInst mach_inst, Addr addr)
 {
     DPRINTF(Decode, "Decoding instruction 0x%08x at address %#x\n",
-            mach_inst.instBits, addr);
+            uint32_t(mach_inst.instBits), addr);
 
     StaticInstPtr &si = instMap[mach_inst];
     if (!si)
         si = decodeInst(mach_inst);
 
-    si->size(compressed(mach_inst) ? 2 : 4);
+    si->size(compressed(mach_inst) ? 2 : mach_inst.wide ? 8 : 4);
 
     DPRINTF(Decode, "Decode: Decoded %s instruction: %#x\n",
-            si->getName(), mach_inst);
+            si->getName(), uint64_t(mach_inst));
     return si;
 }
 
@@ -149,9 +165,10 @@ Decoder::decode(PCStateBase &_next_pc)
         next_pc.npc(next_pc.instAddr() + sizeof(machInst) / 2);
         next_pc.compressed(true);
     } else {
-        next_pc.npc(next_pc.instAddr() + sizeof(machInst));
+        next_pc.npc(next_pc.instAddr() + sizeof(machInst) * (wide ? 2 : 1));
         next_pc.compressed(false);
     }
+    next_pc.wide(wide != 0);
 
     if (GEM5_UNLIKELY(squashed || next_pc.new_vconf())) {
         squashed = false;
@@ -170,6 +187,10 @@ Decoder::decode(PCStateBase &_next_pc)
     emi.rv_type = static_cast<int>(next_pc.rvType());
     emi.enable_zcd = _enableZcd;
 
+    if (wide && !ExtMachInst::canWiden(wide, emi.instBits))
+        emi.instBits = 0; // an illegal instruction
+    emi.widen(wide);
+    wide = 0;
     return decode(emi, next_pc.instAddr());
 }
 

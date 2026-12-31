@@ -43,14 +43,14 @@ class Vcix : public RiscvStaticInst
     void
     addVecSrc(unsigned reg, unsigned count)
     {
-        for (unsigned i = 0; i < count && reg + i < 32; i++)
+        for (unsigned i = 0; i < count && reg + i < NumVecStandardRegs; i++)
             setSrcRegIdx(_numSrcRegs++, vecRegClass[reg + i]);
     }
 
     void
     addVecDest(unsigned reg, unsigned count)
     {
-        for (unsigned i = 0; i < count && reg + i < 32; i++) {
+        for (unsigned i = 0; i < count && reg + i < NumVecStandardRegs; i++) {
             setDestRegIdx(_numDestRegs++, vecRegClass[reg + i]);
             _numTypedDestRegs[VecRegClass]++;
         }
@@ -70,9 +70,9 @@ class Vcix : public RiscvStaticInst
         const unsigned shape = (bits >> 28) & 0xf;
         const bool has_dest = ((bits >> 25) & 0x1) == 0;
         const unsigned rs1_kind = (bits >> 12) & 0x7;
-        const unsigned vd = (bits >> 7) & 0x1f;
+        const unsigned vd = _machInst.vd;
         const unsigned rs1 = (bits >> 15) & 0x1f;
-        const unsigned vs2 = (bits >> 20) & 0x1f;
+        const unsigned vs2 = _machInst.vs2;
 
         const unsigned vlmul = _machInst.vtype8.vlmul;
         const unsigned group = vlmul < 4 ? 1u << vlmul : 1;
@@ -90,7 +90,7 @@ class Vcix : public RiscvStaticInst
             addVecSrc(vs2, group);
 
         if (rs1_kind == Vector)
-            addVecSrc(rs1, group);
+            addVecSrc(_machInst.vs1, group);
         else if (rs1_kind == Integer)
             setSrcRegIdx(_numSrcRegs++, intRegClass[rs1]);
         else if (rs1_kind == Float)

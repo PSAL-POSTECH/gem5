@@ -54,6 +54,8 @@ class Decoder : public InstDecoder
     decode_cache::InstMap<ExtMachInst> instMap;
     bool aligned;
     bool mid;
+    /** The widening word of the instruction being read; 0 for none */
+    uint32_t wide = 0;
 
   protected:
     //The extended machine instruction being generated
@@ -68,6 +70,9 @@ class Decoder : public InstDecoder
     VTYPE vtype = (1ULL << 63); // vtype.vill = 1 at initial;
     uint32_t vl = 0;
     bool squashed = false;
+
+    /** Keep emi as the widening word if it is one; the instruction follows */
+    bool takeWideningWord();
 
     virtual StaticInstPtr decodeInst(ExtMachInst mach_inst);
 

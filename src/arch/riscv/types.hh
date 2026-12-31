@@ -54,7 +54,7 @@ typedef uint32_t MachInst;
 
 // This should be further extend someday when we start to support 64b+ inst.
 // For now, we should be safe using the msbs to store extra information.
-BitUnion64(ExtMachInst)
+BitUnion64(ExtMachInstBits)
     // Decoder state
     Bitfield<63, 62>    rv_type;
     Bitfield<61>        compressed;
@@ -184,7 +184,86 @@ BitUnion64(ExtMachInst)
     // Zvbb
     Bitfield<26> bit26;
 
-EndBitUnion(ExtMachInst)
+EndBitUnion(ExtMachInstBits)
+
+/**
+ * An instruction, and the 32-bit word in front of a 64-bit vector one. The
+ * word widens the vector instruction it precedes:
+ *   [6:0]   0111111, the 64-bit instruction length
+ *   [9:7], [12:10], [15:13] bits 7-5 of vd (vs3), vs1, vs2
+ *   [19:16] the register v0-v15 a masked instruction (vm = 0) reads
+ *   [31:20] a signed byte offset added to the address of a load or a store
+ * No word is the same as a word of zeros: the ratified instruction. Whatever
+ * the ratified instruction may not do with v0 as its mask, such as write a
+ * result over it, a widened one may not do with the mask it names.
+ */
+struct ExtMachInst : public ExtMachInstBits
+{
+    uint32_t wide = 0;
+    unsigned vd = 0, vs1 = 0, vs2 = 0, vs3 = 0;
+    unsigned vmask = 0;
+    int64_t voffset = 0;
+
+    ExtMachInst() : ExtMachInst(0) {}
+    ExtMachInst(uint64_t bits) : ExtMachInstBits(bits) { widen(0); }
+
+    static bool isWide(uint32_t word) { return (word & 0x7f) == 0x3f; }
+
+    bool operator==(uint64_t bits) const { return uint64_t(*this) == bits; }
+
+    /** Whether `word` can be in front of `inst`: OP-V, VCIX, a vector load
+     *  or store. It has bits only for fields that name a vector register in
+     *  some instruction of the format, and an offset only for a unit-stride
+     *  or whole-register access. */
+    static bool
+    canWiden(uint32_t word, uint32_t inst)
+    {
+        const uint32_t funct3 = (inst >> 12) & 7, mop = (inst >> 26) & 3;
+        bool vd = true, vs1 = false, vs2 = true, offset = false;
+        switch (inst & 0x7f) {
+          case 0x57:
+            if (funct3 == 7)
+                return false;
+            // VWXUNARY0 and VWFUNARY0 write a scalar
+            vd = inst >> 26 != 0x10 || (funct3 != 1 && funct3 != 2);
+            vs1 = funct3 <= 2;
+            break;
+          case 0x5b:
+            vs1 = funct3 == 0;
+            break;
+          case 0x07:
+          case 0x27:
+            if (funct3 >= 1 && funct3 <= 4)
+                return false;
+            vs2 = mop & 1;
+            offset = mop == 0;
+            break;
+          default:
+            return false;
+        }
+        return (vd || !(word >> 7 & 7)) && (vs1 || !(word >> 10 & 7)) &&
+               (vs2 || !(word >> 13 & 7)) && (offset || !(word >> 20));
+    }
+
+    /** Take the word in front of the instruction instBits holds. */
+    void
+    widen(uint32_t word)
+    {
+        const uint32_t inst = instBits;
+        wide = word;
+        vd = vs3 = ((inst >> 7) & 0x1f) | ((word >> 7) & 7) << 5;
+        vs1 = ((inst >> 15) & 0x1f) | ((word >> 10) & 7) << 5;
+        vs2 = ((inst >> 20) & 0x1f) | ((word >> 13) & 7) << 5;
+        vmask = (word >> 16) & 0xf;
+        voffset = int32_t(word) >> 20;
+    }
+
+    bool
+    operator==(const ExtMachInst &other) const
+    {
+        return uint64_t(*this) == uint64_t(other) && wide == other.wide;
+    }
+};
 
 constexpr unsigned MaxVecLenInBits = 65536;
 constexpr unsigned MaxVecLenInBytes  = MaxVecLenInBits >> 3;
@@ -192,5 +271,16 @@ constexpr unsigned MaxVecLenInBytes  = MaxVecLenInBits >> 3;
 
 } // namespace RiscvISA
 } // namespace gem5
+
+template <>
+struct std::hash<gem5::RiscvISA::ExtMachInst>
+{
+    size_t
+    operator()(const gem5::RiscvISA::ExtMachInst &inst) const
+    {
+        return std::hash<uint64_t>()(uint64_t(inst) ^
+                                     uint64_t(inst.wide) * 0x9e3779b97f4a7c15);
+    }
+};
 
 #endif // __ARCH_RISCV_TYPES_HH__

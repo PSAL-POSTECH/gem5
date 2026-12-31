@@ -50,7 +50,7 @@ output header {{
 #define SET_VM_SRC() \
     if (!_machInst.vm) { \
         vmsrcIdx = _numSrcRegs; \
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]); \
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]); \
     }
 
 #define VM_REQUIRED() \
@@ -311,7 +311,7 @@ std::string
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
         << registerName(srcRegIdx(0));
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -329,7 +329,7 @@ std::string
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
         << registerName(srcRegIdx(0));
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -774,7 +774,7 @@ public:
         std::stringstream ss;
         ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
             << registerName(srcRegIdx(0));
-        if (machInst.vm == 0) ss << ", v0.t";
+        if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
         return ss.str();
     }
 };
@@ -801,7 +801,7 @@ public:
         std::stringstream ss;
         ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
             << registerName(srcRegIdx(0));
-        if (machInst.vm == 0) ss << ", v0.t";
+        if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
         return ss.str();
     }
 };
@@ -1005,8 +1005,8 @@ def template VectorOFP8QuadNarrowingCvtDecodeBlock {{
         illegal = "%(mnemonic)s requires LMUL<=2";
     else if (machInst.vs2 % vs2_regs != 0 || machInst.vd % vd_regs != 0)
         illegal = "Unaligned register group in quad-narrowing op";
-    else if (!machInst.vm && machInst.vd == 0)
-        illegal = "Masked quad-narrowing op writes v0";
+    else if (!machInst.vm && machInst.vd == machInst.vmask)
+        illegal = "Masked quad-narrowing op writes its mask";
     else if (machInst.vd != machInst.vs2 &&
              machInst.vd < machInst.vs2 + vs2_regs &&
              machInst.vs2 < machInst.vd + vd_regs)
@@ -1129,7 +1129,7 @@ public:
         std::stringstream ss;
         ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
             << registerName(srcRegIdx(0));
-        if (machInst.vm == 0) ss << ", v0.t";
+        if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
         return ss.str();
     }
 };
@@ -1191,7 +1191,7 @@ public:
         std::stringstream ss;
         ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
             << registerName(srcRegIdx(0));
-        if (machInst.vm == 0) ss << ", v0.t";
+        if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
         return ss.str();
     }
 };
@@ -1934,15 +1934,16 @@ template<typename ElemType>
         this->microops.push_back(microop);
     }
 
-    if (machInst.vd != machInst.vs1 && (machInst.vd == 0 && !machInst.vm)) {
-        microop = new VCpyVsMicroInst(machInst, 0, 0, elen, vlen);
+    if (machInst.vd != machInst.vs1 &&
+        (machInst.vd == machInst.vmask && !machInst.vm)) {
+        microop = new VCpyVsMicroInst(machInst, 0, machInst.vmask, elen, vlen);
         microop->setFlag(IsDelayedCommit);
         this->microops.push_back(microop);
     }
 
     for (int i = 0; i < num_microops && micro_vl > 0; ++i) {
         if (machInst.vd == (machInst.vs2 + i) && machInst.vd != machInst.vs1 &&
-            !(machInst.vd == 0 && !machInst.vm)) {
+            !(machInst.vd == machInst.vmask && !machInst.vm)) {
             microop = new VCpyVsMicroInst(machInst, i, machInst.vs2, elen,
                                           vlen);
             microop->setFlag(IsDelayedCommit);
