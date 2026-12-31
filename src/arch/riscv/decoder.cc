@@ -46,6 +46,7 @@ Decoder::Decoder(const RiscvDecoderParams &p) : InstDecoder(p, &machInst)
     vlen = isa->getVecLenInBits();
     elen = isa->getVecElemLenInBits();
     _enableZcd = isa->enableZcd();
+    _enableXwideregfile = isa->enableXwideregfile();
     reset();
 }
 
@@ -125,7 +126,7 @@ Decoder::moreBytes(const PCStateBase &pc, Addr fetchPC)
 bool
 Decoder::takeWideningWord()
 {
-    if (wide || !ExtMachInst::isWide(emi.instBits))
+    if (!_enableXwideregfile || wide || !ExtMachInst::isWide(emi.instBits))
         return false;
     wide = emi.instBits;
     return true;

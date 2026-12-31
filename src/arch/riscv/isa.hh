@@ -119,6 +119,9 @@ class ISA : public BaseISA
      */
     bool _enableZcd;
 
+    /** Whether a vector instruction may have a widening word */
+    bool _enableXwideregfile;
+
     /**
      * Resumable non-maskable interrupt
      * Set true to make NMI recoverable
@@ -207,6 +210,7 @@ class ISA : public BaseISA
     bool resumeOnPending() { return _wfiResumeOnPending; }
 
     bool enableZcd() { return _enableZcd; }
+    bool enableXwideregfile() { return _enableXwideregfile; }
 
     bool enableSmrnmi() { return _enableSmrnmi; }
 
