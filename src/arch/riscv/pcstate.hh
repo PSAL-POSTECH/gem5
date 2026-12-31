@@ -64,6 +64,7 @@ class PCState : public GenericISA::UPCState<4>
     typedef GenericISA::UPCState<4> Base;
 
     bool _compressed = false;
+    bool _wide = false;
     RiscvType _rvType = RV64;
     bool _new_vconf = false;
     VTYPE _vtype = (1ULL << 63); // vtype.vill = 1 at initial;
@@ -74,6 +75,7 @@ class PCState : public GenericISA::UPCState<4>
   public:
     PCState(const PCState &other) : Base(other),
         _compressed(other._compressed),
+        _wide(other._wide),
         _rvType(other._rvType), _new_vconf(other._new_vconf), _vtype(other._vtype),
         _vl(other._vl), _zcmtSecondFetch(other._zcmtSecondFetch), _zcmtPc(other._zcmtPc)
     {}
@@ -94,6 +96,7 @@ class PCState : public GenericISA::UPCState<4>
         Base::update(other);
         auto &pcstate = other.as<PCState>();
         _compressed = pcstate._compressed;
+        _wide = pcstate._wide;
         _rvType = pcstate._rvType;
         _new_vconf = pcstate._new_vconf;
         _vtype = pcstate._vtype;
@@ -104,6 +107,10 @@ class PCState : public GenericISA::UPCState<4>
 
     void compressed(bool c) { _compressed = c; }
     bool compressed() const { return _compressed; }
+
+    /** A vector instruction with its widening word: 64 bits */
+    void wide(bool w) { _wide = w; }
+    bool wide() const { return _wide; }
 
     void rvType(RiscvType rvType) { _rvType = rvType; }
     RiscvType rvType() const { return _rvType; }
@@ -123,7 +130,7 @@ class PCState : public GenericISA::UPCState<4>
     void zcmtPc(Addr a) { _zcmtPc = a; }
     Addr zcmtPc() const { return _zcmtPc; }
 
-    uint64_t size() const { return _compressed ? 2 : 4; }
+    uint64_t size() const { return _compressed ? 2 : _wide ? 8 : 4; }
 
     bool
     branching() const override
@@ -151,6 +158,7 @@ class PCState : public GenericISA::UPCState<4>
         SERIALIZE_SCALAR(_vtype);
         SERIALIZE_SCALAR(_vl);
         SERIALIZE_SCALAR(_compressed);
+        SERIALIZE_SCALAR(_wide);
         SERIALIZE_SCALAR(_zcmtSecondFetch);
         SERIALIZE_SCALAR(_zcmtPc);
     }
@@ -164,6 +172,7 @@ class PCState : public GenericISA::UPCState<4>
         UNSERIALIZE_SCALAR(_vtype);
         UNSERIALIZE_SCALAR(_vl);
         UNSERIALIZE_SCALAR(_compressed);
+        UNSERIALIZE_SCALAR(_wide);
         UNSERIALIZE_SCALAR(_zcmtSecondFetch);
         UNSERIALIZE_SCALAR(_zcmtPc);
     }

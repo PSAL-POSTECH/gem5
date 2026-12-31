@@ -134,7 +134,7 @@ def template VleMicroConstructor {{
         setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vd + _microIdx]);
     }
     if (!_machInst.vm) {
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]);
     }
 }
 
@@ -332,7 +332,7 @@ def template VseMicroConstructor {{
     setSrcRegIdx(_numSrcRegs++, intRegClass[_machInst.rs1]);
     setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vs3 + _microIdx]);
     if (!_machInst.vm) {
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]);
     }
     this->flags[IsVector] = true;
     this->flags[IsStore] = true;
@@ -818,7 +818,9 @@ def template VlStrideConstructor {{
             uint32_t segIdx = fn * emul;
             uint32_t offset = fn * eew / 8;
             for (int i = 0; micro_vl > 0; ++i) {
-                bool illegal = (machInst.vd + segIdx + i) >= 32;
+                bool illegal =
+                    (machInst.vd + segIdx + i) >=
+                    (_machInst.wide ? NumVecStandardRegs : 32);
                 if (illegal) {
                     microop = new VectorNopMicroInst(_machInst,
                         std::make_shared<IllegalInstFault>("vd is illegal",
@@ -898,7 +900,9 @@ def template VsStrideConstructor {{
             uint32_t segIdx = fn * emul;
             uint32_t offset = fn * eew / 8;
             for (int i = 0; micro_vl > 0; ++i) {
-                bool illegal = (machInst.vs3 + segIdx + i) >= 32;
+                bool illegal =
+                    (machInst.vs3 + segIdx + i) >=
+                    (_machInst.wide ? NumVecStandardRegs : 32);
                 if (illegal) {
                     microop = new VectorNopMicroInst(_machInst,
                         std::make_shared<IllegalInstFault>("vs3 is illegal",
@@ -1042,7 +1046,7 @@ template<typename ElemType>
     setSrcRegIdx(_numSrcRegs++, intRegClass[_machInst.rs1]);
     setSrcRegIdx(_numSrcRegs++, vecRegClass[VecMemInternalReg0 + _vs2RegIdx]);
     if (!_machInst.vm) {
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]);
     }
     this->flags[IsLoad] = true;
 }
@@ -1270,7 +1274,7 @@ template<typename ElemType>
     // We treat agnostic as undistrubed
     setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vs3 + _vs3RegIdx]);
     if (!_machInst.vm) {
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]);
     }
     this->flags[IsStore] = true;
 }
@@ -1402,7 +1406,9 @@ def template VlSegConstructor {{
             remaining_vl = this->vl;
             micro_vl = std::min(remaining_vl, micro_vlmax);
             for (int i = 0; i < num_microops && micro_vl > 0; ++i) {
-                bool illegal = (_machInst.vd + i + (f * num_microops)) >= 32;
+                bool illegal =
+                    (_machInst.vd + i + (f * num_microops)) >=
+                    (_machInst.wide ? NumVecStandardRegs : 32);
                 if (illegal) {
                     microop = new VectorNopMicroInst(_machInst,
                         std::make_shared<IllegalInstFault>("vd is illegal",
@@ -1498,7 +1504,7 @@ def template VlSegMicroConstructor {{
                                                 + (field * numMicroops)]);
     }
     if (!_machInst.vm) {
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]);
     }
 }
 
@@ -1660,7 +1666,9 @@ def template VsSegConstructor {{
             remaining_vl = this->vl;
             micro_vl = std::min(remaining_vl, micro_vlmax);
             for (int i = 0; i < num_microops && micro_vl > 0; ++i) {
-                bool illegal = (_machInst.vs3 + i + (f * num_microops)) >= 32;
+                bool illegal =
+                    (_machInst.vs3 + i + (f * num_microops)) >=
+                    (_machInst.wide ? NumVecStandardRegs : 32);
                 if (illegal) {
                     microop = new VectorNopMicroInst(_machInst,
                         std::make_shared<IllegalInstFault>("vs3 is illegal",
@@ -1746,7 +1754,7 @@ def template VsSegMicroConstructor {{
             (field * numMicroops)]);
 
     if (!_machInst.vm) {
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[_machInst.vmask]);
     }
     this->flags[IsVector] = true;
     this->flags[IsStore] = true;

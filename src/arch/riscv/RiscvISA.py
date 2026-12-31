@@ -95,6 +95,12 @@ class RiscvISA(BaseISA):
     riscv_type = Param.RiscvType("RV64", "RV32 or RV64")
 
     enable_rvv = Param.Bool(True, "Enable vector extension")
+    enable_Xwideregfile = Param.Bool(
+        False,
+        "Enable the Xwideregfile extension: a 32-bit word in front of a "
+        "vector instruction names v0-v255, a mask of v0-v15 and a byte "
+        "offset",
+    )
     strided_load_one_access = Param.Bool(
         False,
         "An unmasked strided load reads a register's elements in one access, "

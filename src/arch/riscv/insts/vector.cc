@@ -134,7 +134,7 @@ VectorNonSplitInst::generateDisassembly(Addr pc,
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
         << registerName(srcRegIdx(0));
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -149,7 +149,7 @@ std::string VectorArithMicroInst::generateDisassembly(Addr pc,
     } else {
       ss  << registerName(srcRegIdx(1)) << ", " << registerName(srcRegIdx(0));
     }
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -164,7 +164,7 @@ std::string VectorArithMacroInst::generateDisassembly(Addr pc,
     } else {
       ss  << registerName(srcRegIdx(1)) << ", " << registerName(srcRegIdx(0));
     }
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -173,7 +173,7 @@ std::string VectorVMUNARY0MicroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0));
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -182,7 +182,7 @@ std::string VectorVMUNARY0MacroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0));
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -198,7 +198,7 @@ std::string VectorSlideMicroInst::generateDisassembly(Addr pc,
       ss  << registerName(srcRegIdx(1)) << ", "
         << registerName(srcRegIdx(2)) << ", " << registerName(srcRegIdx(0));
     }
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -212,8 +212,15 @@ std::string VectorSlideMacroInst::generateDisassembly(Addr pc,
     } else {
       ss  << registerName(srcRegIdx(1)) << ", " << registerName(srcRegIdx(0));
     }
-    if (machInst.vm == 0) ss << ", v0.t";
+    if (machInst.vm == 0) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
+}
+
+/** The offset in front of the address, when the word has one. */
+static std::string
+offsetName(const ExtMachInst &machInst)
+{
+    return machInst.voffset ? std::to_string(machInst.voffset) : "";
 }
 
 std::string VleMicroInst::generateDisassembly(Addr pc,
@@ -222,9 +229,10 @@ std::string VleMicroInst::generateDisassembly(Addr pc,
     std::stringstream ss;
     unsigned vlenb = vlen >> 3;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
-       << vlenb * microIdx << '(' << registerName(srcRegIdx(0)) << ')' << ", "
+       << machInst.voffset + int(vlenb * microIdx)
+       << '(' << registerName(srcRegIdx(0)) << ')' << ", "
        << registerName(srcRegIdx(1));
-    if (!machInst.vm) ss << ", v0.t";
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -234,7 +242,8 @@ std::string VlWholeMicroInst::generateDisassembly(Addr pc,
     std::stringstream ss;
     unsigned vlenb = vlen >> 3;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
-       << vlenb * microIdx << '(' << registerName(srcRegIdx(0)) << ')';
+       << machInst.voffset + int(vlenb * microIdx)
+       << '(' << registerName(srcRegIdx(0)) << ')';
     return ss.str();
 }
 
@@ -244,8 +253,9 @@ std::string VseMicroInst::generateDisassembly(Addr pc,
     std::stringstream ss;
     unsigned vlenb = vlen >> 3;
     ss << mnemonic << ' ' << registerName(srcRegIdx(1)) << ", "
-       << vlenb * microIdx  << '(' << registerName(srcRegIdx(0)) << ')';
-    if (!machInst.vm) ss << ", v0.t";
+       << machInst.voffset + int(vlenb * microIdx)
+       << '(' << registerName(srcRegIdx(0)) << ')';
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -255,7 +265,8 @@ std::string VsWholeMicroInst::generateDisassembly(Addr pc,
     std::stringstream ss;
     unsigned vlenb = vlen >> 3;
     ss << mnemonic << ' ' << registerName(srcRegIdx(1)) << ", "
-       << vlenb * microIdx << '(' << registerName(srcRegIdx(0)) << ')';
+       << machInst.voffset + int(vlenb * microIdx)
+       << '(' << registerName(srcRegIdx(0)) << ')';
     return ss.str();
 }
 
@@ -264,8 +275,8 @@ std::string VleMacroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", " <<
-        '(' << registerName(srcRegIdx(0)) << ')';
-    if (!machInst.vm) ss << ", v0.t";
+        offsetName(machInst) << '(' << registerName(srcRegIdx(0)) << ')';
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -274,7 +285,7 @@ std::string VlWholeMacroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", " <<
-        '(' << registerName(srcRegIdx(0)) << ')';
+        offsetName(machInst) << '(' << registerName(srcRegIdx(0)) << ')';
     return ss.str();
 }
 
@@ -283,8 +294,8 @@ std::string VseMacroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(srcRegIdx(1)) << ", " <<
-        '(' << registerName(srcRegIdx(0)) << ')';
-    if (!machInst.vm) ss << ", v0.t";
+        offsetName(machInst) << '(' << registerName(srcRegIdx(0)) << ')';
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -293,7 +304,7 @@ std::string VsWholeMacroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(srcRegIdx(1)) << ", " <<
-        '(' << registerName(srcRegIdx(0)) << ')';
+        offsetName(machInst) << '(' << registerName(srcRegIdx(0)) << ')';
     return ss.str();
 }
 
@@ -307,7 +318,7 @@ std::string VlElementMacroInst::generateDisassembly(Addr pc,
         ss << ", " << registerName(srcRegIdx(1));
     }
     if (!machInst.vm)
-        ss << ", v0.t";
+        ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -323,7 +334,7 @@ std::string VlElementMicroInst::generateDisassembly(Addr pc,
     if (microIdx != 0 || machInst.vtype8.vma == 0 || machInst.vtype8.vta == 0)
         ss << ", " << registerName(srcRegIdx(has_rs2 ? 2 : 1));
     if (!machInst.vm)
-        ss << ", v0.t";
+        ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -336,7 +347,7 @@ std::string VsElementMacroInst::generateDisassembly(Addr pc,
     if (has_rs2) {
         ss << ", " << registerName(srcRegIdx(1));
     }
-    if (!machInst.vm) ss << ", v0.t";
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -351,7 +362,7 @@ std::string VsElementMicroInst::generateDisassembly(Addr pc,
     }
     if (microIdx != 0 || machInst.vtype8.vma == 0 || machInst.vtype8.vta == 0)
         ss << ", " << registerName(srcRegIdx(has_rs2 ? 2 : 1));
-    if (!machInst.vm) ss << ", v0.t";
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -362,7 +373,7 @@ std::string VlIndexMacroInst::generateDisassembly(Addr pc,
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", "
         << '(' << registerName(srcRegIdx(0)) << "),"
         << registerName(srcRegIdx(1));
-    if (!machInst.vm) ss << ", v0.t";
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -376,7 +387,7 @@ std::string VlIndexMicroInst::generateDisassembly(Addr pc,
         << registerName(srcRegIdx(1)) << "[" << uint16_t(vs2ElemIdx) << "]";
     if (microIdx != 0 || machInst.vtype8.vma == 0 || machInst.vtype8.vta == 0)
         ss << ", " << registerName(srcRegIdx(2));
-    if (!machInst.vm) ss << ", v0.t";
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -387,7 +398,7 @@ std::string VsIndexMacroInst::generateDisassembly(Addr pc,
     ss << mnemonic << ' ' << registerName(srcRegIdx(2)) << ", "
         << '(' << registerName(srcRegIdx(0)) << "),"
         << registerName(srcRegIdx(1));
-    if (!machInst.vm) ss << ", v0.t";
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -399,7 +410,7 @@ std::string VsIndexMicroInst::generateDisassembly(Addr pc,
         << registerName(srcRegIdx(2)) << "[" << uint16_t(vs3ElemIdx) << "], "
         << '(' << registerName(srcRegIdx(0)) << "), "
         << registerName(srcRegIdx(1)) << "[" << uint16_t(vs2ElemIdx) << "]";
-    if (!machInst.vm) ss << ", v0.t";
+    if (!machInst.vm) ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -604,10 +615,10 @@ std::string VlSegMacroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", " <<
-        '(' << registerName(srcRegIdx(0)) << ')' <<
+        offsetName(machInst) << '(' << registerName(srcRegIdx(0)) << ')' <<
         ", " << registerName(srcRegIdx(1));
     if (!machInst.vm)
-        ss << ", v0.t";
+        ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -616,12 +627,12 @@ std::string VlSegMicroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", " <<
-        '(' << registerName(srcRegIdx(0)) << ')' <<
+        offsetName(machInst) << '(' << registerName(srcRegIdx(0)) << ')' <<
         ", "<< registerName(srcRegIdx(1));
     if (microIdx != 0 || machInst.vtype8.vma == 0 || machInst.vtype8.vta == 0)
         ss << ", " << registerName(srcRegIdx(2));
     if (!machInst.vm)
-        ss << ", v0.t";
+        ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -662,7 +673,7 @@ VlSegDeIntrlvMicroInst::VlSegDeIntrlvMicroInst(ExtMachInst extMachInst,
     }
     if (!extMachInst.vm) {
         vmsrcIdx = _numSrcRegs;
-        setSrcRegIdx(_numSrcRegs++, vecRegClass[0]);
+        setSrcRegIdx(_numSrcRegs++, vecRegClass[extMachInst.vmask]);
     }
 }
 
@@ -734,10 +745,11 @@ std::string VsSegMacroInst::generateDisassembly(Addr pc,
         const loader::SymbolTable *symtab) const
 {
     std::stringstream ss;
-    ss << mnemonic << ' ' << registerName(srcRegIdx(1)) << ", " << '('
+    ss << mnemonic << ' ' << registerName(srcRegIdx(1)) << ", "
+       << offsetName(machInst) << '('
        << registerName(srcRegIdx(0)) << ')';
     if (!machInst.vm)
-        ss << ", v0.t";
+        ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 
@@ -746,10 +758,10 @@ std::string VsSegMicroInst::generateDisassembly(Addr pc,
 {
     std::stringstream ss;
     ss << mnemonic << ' ' << registerName(destRegIdx(0)) << ", " <<
-        '(' << registerName(srcRegIdx(0)) << ')' <<
+        offsetName(machInst) << '(' << registerName(srcRegIdx(0)) << ')' <<
         ", "<< registerName(srcRegIdx(1));
     if (!machInst.vm)
-        ss << ", v0.t";
+        ss << ", v" << machInst.vmask << ".t";
     return ss.str();
 }
 

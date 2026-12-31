@@ -598,7 +598,8 @@ vcixInsn(const StaticInst &inst)
     const int vlmul = mach_inst.vtype8.vlmul;
 
     return cp_insn{mach_inst.instBits, (uint32_t)mach_inst.vl,
-        8u << mach_inst.vtype8.vsew, vlmul < 4 ? vlmul : vlmul - 8};
+        8u << mach_inst.vtype8.vsew, vlmul < 4 ? vlmul : vlmul - 8,
+        mach_inst.wide};
 }
 
 CoprocessorModel *
