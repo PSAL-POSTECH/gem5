@@ -1942,8 +1942,10 @@ template<typename ElemType>
     }
 
     for (int i = 0; i < num_microops && micro_vl > 0; ++i) {
-        if (machInst.vd == (machInst.vs2 + i) && machInst.vd != machInst.vs1 &&
-            !(machInst.vd == machInst.vmask && !machInst.vm)) {
+        // Internal register 0 may hold vd already, as vs1 or the mask
+        if (machInst.vd == (machInst.vs2 + i) &&
+            (i > 0 || (machInst.vd != machInst.vs1 &&
+                       !(machInst.vd == machInst.vmask && !machInst.vm)))) {
             microop = new VCpyVsMicroInst(machInst, i, machInst.vs2, elen,
                                           vlen);
             microop->setFlag(IsDelayedCommit);
