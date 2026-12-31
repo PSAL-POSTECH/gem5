@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#define CP_ABI_VERSION 14u
+#define CP_ABI_VERSION 15u
 
 typedef uint64_t cp_cycle_t;
 /* Names an issued instruction; later instructions have larger ids. */
@@ -30,6 +30,9 @@ typedef struct cp_insn {
   uint32_t vl;
   uint32_t sew_bits;
   int32_t lmul_log2;
+  /* The 32-bit word in front of a 64-bit instruction, else 0. Bits 9:7, 12:10 and 15:13 are bits 7:5 of the
+     vector registers bits 11:7, 19:15 and 24:20 of `bits` name; 0 for a field that names none. */
+  uint32_t wide;
 } cp_insn;
 
 /* get(key): a non-null top-level scalar as written, else NULL. Valid only until create returns. */
